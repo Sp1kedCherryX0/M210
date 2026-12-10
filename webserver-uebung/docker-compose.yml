@@ -1,0 +1,9 @@
+services:
+  website:
+    image: nginx:alpine
+    container_name: compose-website
+    ports:
+      - "8080:80"
+    volumes:
+      - ./app/web:/usr/share/nginx/html:ro
+    restart: unless-stopped
