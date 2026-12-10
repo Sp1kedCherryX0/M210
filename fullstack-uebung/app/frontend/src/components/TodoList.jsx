@@ -1,6 +1,6 @@
 import React from "react";
 
-export default function TodoList({ todos, searching }) {
+export default function TodoList({ todos, searching, onToggle, busy, updatingId }) {
   if (!todos.length) {
     return (
       <div className="studio-empty">
@@ -14,10 +14,17 @@ export default function TodoList({ todos, searching }) {
   return (
     <ul className="studio-list">
       {todos.map((todo, i) => (
-        <li key={todo._id || i} className="studio-task-row">
-          <span className="task-number" aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>
-          <span className="task-text">{todo.text}</span>
-          <span className="task-tag">TASK</span>
+        <li key={todo._id || i} className={"studio-task-row" + (todo.completed ? " is-completed" : "")}>
+          <label className="studio-task-check">
+            <input type="checkbox" checked={Boolean(todo.completed)}
+              disabled={busy || !todo._id} onChange={() => onToggle(todo)}
+              aria-label={todo.text} />
+            <span className="studio-checkmark" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><path d="m4 10 4 4 8-8" /></svg>
+            </span>
+            <span className="task-text">{todo.text}</span>
+          </label>
+          <span className="task-tag">{updatingId === todo._id ? "SAVING" : todo.completed ? "DONE" : "OPEN"}</span>
         </li>
       ))}
     </ul>
