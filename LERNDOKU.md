@@ -1,0 +1,832 @@
+# Lerndokumentation – M210 Cloud Computing
+
+**Lerntage:** 09.12.2026 und 10.12.2026  
+**Repository-Dokumentation:** 10.12.2026
+
+**Themen:** Cloud Computing, Git, FTP, Virtualisierung, Docker, Nginx, Python, Container-Sicherheit, Datenhaltung, CI/CD, Container-Orchestrierung und Docker Compose.
+
+**Werkzeuge:** PowerShell, Git, GitHub, curl, Rancher Desktop, WSL 2, Docker, Nginx, Python, Flask, GitHub Container Registry (GHCR) und Docker Scout.
+
+Die praktischen Startbefehle sind in der [README](README.md) zusammengefasst. Diese Dokumentation erklärt die Aufgaben, Beobachtungen und wichtigsten Lerninhalte. Erwartete Ergebnisse werden von tatsächlich bestätigten Ergebnissen unterschieden.
+
+## 1. Grundlagen von Cloud Computing (NIST SP 800-145)
+
+Cloud Computing stellt einen gemeinsamen Pool konfigurierbarer IT-Ressourcen (Netzwerke, Server, Speicher, Anwendungen und Dienste) über ein Netzwerk bereit. Ressourcen können nach Bedarf schnell bezogen und wieder freigegeben werden, mit geringem Verwaltungsaufwand oder wenig Interaktion mit dem Anbieter.
+
+### Fünf Merkmale
+
+| Merkmal | Einfache Erklärung |
+| --- | --- |
+| On-Demand Self-Service | Ressourcen selbstständig nach Bedarf beziehen. |
+| Broad Network Access | Über ein Netzwerk und verschiedene Endgeräte zugreifen. |
+| Resource Pooling | Anbieter bündeln Ressourcen für mehrere Kunden. |
+| Rapid Elasticity | Kapazität schnell vergrössern und verkleinern. |
+| Measured Service | Nutzung messen, überwachen und gegebenenfalls abrechnen. |
+
+**Economies of Scale (Skaleneffekt):** Fixkosten verteilen sich bei grossen Anbietern auf mehr Recheneinheiten. So können die durchschnittlichen Kosten pro Einheit sinken.
+
+## 2. Cloud Service Modelle
+
+Service Modelle beschreiben, welche technischen Aufgaben der Anbieter übernimmt.
+
+| Modell | Kunde verwaltet hauptsächlich | Anbieter verwaltet hauptsächlich | Beispiel |
+| --- | --- | --- | --- |
+| On-Premises (kein Cloud-Service-Modell) | Alles selbst | – | Eigener Server |
+| IaaS | Betriebssystem, Laufzeitumgebung, Anwendungen, Daten | Hardware, Netzwerk, Virtualisierung | AWS EC2 |
+| PaaS | Eigene Anwendung und Daten | Infrastruktur, OS und Laufzeitumgebung | Heroku |
+| SaaS | Nutzung, Inhalte, Zugriffe und Einstellungen | Fertige Anwendung und zugrunde liegende Plattform | Microsoft 365 |
+
+Je mehr der Anbieter übernimmt, desto geringer ist der eigene Verwaltungsaufwand. Verantwortung für Daten, Zugriffsrechte und sichere Nutzung bleibt beim Kunden im Rahmen des Shared-Responsibility-Modells.
+
+## 3. Cloud Deployment Modelle
+
+| Modell | Erklärung | Beispiel |
+| --- | --- | --- |
+| Public Cloud | Öffentlich angebotene Cloud-Infrastruktur | AWS, Azure, Google Cloud |
+| Private Cloud | Exklusiv für eine Organisation | Interne Cloud einer Bank |
+| Community Cloud | Exklusiv für mehrere Organisationen mit gemeinsamen Anforderungen | Gemeinsame Cloud mehrerer Spitäler |
+| Hybrid Cloud | Mindestens zwei unterschiedliche, technisch verbundene Cloud-Infrastrukturen | Private und Public Cloud |
+
+**Merksatz:** Deployment beschreibt, wie und für wen die Cloud bereitgestellt wird. Service beschreibt, was bereitgestellt und wer welche Schichten verwaltet.
+
+## 4. Vergleich führender Cloud-Anbieter
+
+### Portfolio
+
+| Dienst | Funktion | AWS | Azure | Google Cloud |
+| --- | --- | --- | --- | --- |
+| Virtuelle Maschinen | Virtuelle Computer und Betriebssysteme ausführen | EC2 | Virtual Machines | Compute Engine |
+| Objektspeicher | Dateien, Medien und Backups speichern | S3 | Blob Storage | Cloud Storage |
+| Datenbanken | Strukturierte Daten speichern und abfragen | RDS | Azure SQL | Cloud SQL |
+| KI / ML | Modelle entwickeln, trainieren und einsetzen | SageMaker | Azure Machine Learning | Vertex AI |
+| Netzwerk | Cloud-Ressourcen verbinden und isolieren | VPC | Virtual Network | VPC |
+| Kubernetes | Containerisierte Anwendungen verwalten und skalieren | EKS | AKS | GKE |
+| Serverless | Code oder Anwendungen ohne eigene Serververwaltung ausführen | Lambda | Functions | Cloud Run |
+
+### Vergleichsmatrix
+
+| Kriterium | AWS | Azure | Google Cloud |
+| --- | --- | --- | --- |
+| Fokus | Breites Service-Angebot | Enterprise und Hybrid Cloud | Datenanalyse, KI und Container |
+| Kosten | Nutzungsabhängig, Savings Plans | Nutzungsabhängig, Reservierungen und Lizenzvorteile | Nutzungsabhängig, Rabatte bei längerfristiger Nutzung |
+| Skalierbarkeit | Auto Scaling | Autoscale | Autoscaling |
+| Sicherheit | IAM, Shield | Entra ID, Defender | Cloud IAM, Cloud Armor |
+| Verfügbarkeit | Regionen und Availability Zones | Regionen und Availability Zones | Regionen und Zonen |
+| Support | Basisangebote und kostenpflichtige Pläne | Verschiedene Supportpläne | Verschiedene Supportpläne |
+| Stärken | Flexibilität und Produktauswahl | Microsoft-Integration | Kubernetes, Big Data und KI |
+
+Die Verfügbarkeit hängt vom Dienst, der Region und der Architektur ab. Ein konkreter Preisvergleich erfordert gleiche Region, Leistung, Speicher, Laufzeit und Datenverkehr.
+
+Preisrechner: [AWS](https://calculator.aws/), [Azure](https://azure.microsoft.com/en-us/pricing/calculator/), [Google Cloud](https://cloud.google.com/products/calculator).
+
+## 5. Basis Git Workflow
+
+**Ziel:** Dateien versionieren, einen Feature-Branch erstellen und mergen sowie ein Repository auf GitHub veröffentlichen.
+
+~~~text
+Working Directory -- git add --> Staging Area -- git commit --> Lokales Repo -- git push --> Remote Repo
+~~~
+
+- Working Directory: Dateien werden bearbeitet.
+- Staging Area: Auswahl für den nächsten Commit.
+- Lokales Repository: Gespeicherte Commits mit Hash und Nachricht.
+- Remote Repository: Gemeinsame Kopie auf GitHub oder GitLab.
+- git pull: Änderungen vom Remote holen und in den lokalen Branch integrieren.
+- git clone: Ein bestehendes Repository kopieren.
+- HEAD: Verweist normalerweise auf den aktuell ausgecheckten Branch.
+
+### Wichtige Befehle
+
+| Befehl | Funktion |
+| --- | --- |
+| git init -b main | Repository initialisieren |
+| git status | Arbeitsverzeichnis und Staging Area prüfen |
+| git add datei | Datei für Commit vormerken |
+| git commit -m "Nachricht" | Snapshot lokal speichern |
+| git switch -c feature-kontakt | Branch erstellen und wechseln |
+| git switch main | Zum Hauptbranch wechseln |
+| git merge feature-kontakt | Änderungen zusammenführen |
+| git log --oneline --graph --all | Historie visualisieren |
+| git remote add origin URL | Remote-Verbindung anlegen |
+| git remote -v | Remote-Verbindungen anzeigen |
+| git push -u origin main | Branch hochladen und Upstream setzen |
+| git ls-files | Versionierte Dateien anzeigen |
+
+### Praktische Umsetzung und Ergebnis
+
+1. index.html erstellt und committet.
+2. .env und server.log erstellt, über .gitignore ausgeschlossen.
+3. Branch feature-kontakt erstellt, Kontaktseite und E-Mail ergänzt.
+4. Auf main gewechselt und style.css erstellt.
+5. Feature-Branch mit main gemergt und Historie kontrolliert.
+6. Repository auf GitHub gepusht.
+
+Beim Branchwechsel verschwand kontakt.html aus dem Arbeitsverzeichnis; nach dem Merge war die Datei wieder vorhanden.
+
+Das [Git-Repository](https://github.com/Sp1kedCherryX0/git-uebung) wurde geprüft: sechs Commits, ein Merge-Commit und die vier geforderten Dateien. .env und server.log sind im aktuellen Stand nicht vorhanden. Eine bereits versionierte Datei wird durch einen späteren .gitignore-Eintrag nicht automatisch entfernt. Geheimnisse gehören grundsätzlich nicht in Git.
+
+Fehlerbehebung: Vor dem Commit muss git add ausgeführt werden. Bei einem Authentifizierungsfehler für HTTPS wird ein GitHub-Login über einen Credential Manager oder ein geeigneter Token benötigt. Wenn origin fehlt, muss zunächst die Remote-Verbindung angelegt werden.
+
+## 6. Manueller Upload mit FTP / FTPS
+
+**Ziel:** Eine HTML-Collage zum Thema Cloud erstellen und in den eigenen Ordner auf dem Schulserver hochladen.
+
+Da FileZilla nicht verwendet werden konnte, wurde curl in PowerShell als FTP-Client eingesetzt. FTPS ist FTP mit TLS-Verschlüsselung; SFTP ist ein anderes Protokoll.
+
+~~~powershell
+curl.exe --version
+cd "$HOME/Downloads"
+Get-ChildItem cloud-collage.html
+Start-Process ./cloud-collage.html
+curl.exe --ssl-reqd --user deploy --list-only "ftp://hoster.learn2cloud.ch/"
+$ordner = Read-Host "Vorname und Nachname ohne Leerzeichen"
+curl.exe --ssl-reqd --user deploy --ftp-create-dirs -T cloud-collage.html "ftp://hoster.learn2cloud.ch/$ordner/index.html"
+Start-Process "https://hoster.learn2cloud.ch/$ordner/index.html"
+~~~
+
+- Der lokale Dateiname kann sich vom Zielnamen index.html unterscheiden.
+- Das Passwort wird interaktiv eingegeben und nicht dokumentiert.
+- Der eigene Ordner wird automatisch erstellt, falls die Berechtigung vorliegt.
+
+**Beobachtung:** Beim Login trat Fehler 530 (Access denied) auf. Der FTP-Server lehnte die Anmeldung ab. Zudem befand sich eine ältere index.html im Downloads-Ordner. Die richtige Collage wurde deshalb unter einem eigenen Dateinamen bereitgestellt. Ein erfolgreicher FTP-Upload ist nicht bestätigt. Die Collage ist nicht in diesem Repository enthalten.
+
+## 7. Rancher Desktop, Virtualisierung und WSL 2
+
+Nach Absprache mit der Kursleitung wird Rancher Desktop statt Docker Desktop genutzt. Unter Windows stellt WSL 2 eine Linux-Umgebung bereit. Mit Moby als Container Engine funktionieren normale Docker-Befehle.
+
+~~~powershell
+Get-CimInstance Win32_Processor | Select-Object Name, VirtualizationFirmwareEnabled
+wsl --status
+wsl -l -v
+rdctl version
+docker --version
+docker info
+docker run --rm hello-world
+~~~
+
+Der Hello-World-Container wurde erfolgreich gestartet; die Ausgabe lautete Hello from Docker!. Zuvor zeigte docker info einen Verbindungsfehler zum Docker-Daemon, vermutlich während des Starts von Rancher Desktop. Die Hardware-Virtualisierung und die vollständige spätere Ausgabe von docker info sind separat zu kontrollieren, falls ein Nachweis verlangt wird.
+
+## 8. Container-Technologie und virtuelle Maschinen
+
+Container verpacken eine Anwendung mit ihren benötigten Abhängigkeiten und führen sie isoliert aus. Im Gegensatz zu klassischen virtuellen Maschinen teilen Container den Kernel des jeweiligen Container-Hosts.
+
+~~~text
+VM (Typ-1-Hypervisor)        Container
+---------------------        ---------------------
+Anwendung                    Anwendung
+Bibliotheken                 Bibliotheken
+Gast-OS / eigener Kernel     Container Engine
+Hypervisor                   Host-OS / Kernel
+Hardware                     Hardware
+~~~
+
+Bei Typ-2-Hypervisoren kommt zusätzlich ein Hostbetriebssystem unter dem Hypervisor zum Einsatz. Unter Windows laufen Linux-Container mit Rancher Desktop in einer WSL-2-Linux-Umgebung.
+
+| Kriterium | VM | Container |
+| --- | --- | --- |
+| Bereitstellung | Eher langsamer | Meist schnell |
+| Speicherbedarf | Eher höher, vollständiges Gast-OS | Meist geringer |
+| Portabilität | Abhängig von VM-Format und Plattform | Hoch bei kompatibler Architektur und Kernel |
+| Effizienz | Mehr Ressourcen pro Instanz | Oft weniger Overhead |
+| OS-Kernel | Eigener Kernel pro VM | Gemeinsamer Host-Kernel |
+| Isolation | In der Regel stärker | Gemeinsamer Kernel als zusätzliche Risikofläche |
+
+**Vorteile von Containern:** schnelle Starts, geringer Ressourcenverbrauch, reproduzierbare Deployments und gute Skalierbarkeit.
+
+**Nachteile:** Abhängigkeit vom Host-Kernel, geringere Isolation gegenüber klassischen VMs, zusätzliche Planung für persistente Daten und Container-Sicherheit.
+
+**Können VMs immer ersetzt werden?** Nein. Ein eigener Kernel, besondere Betriebssystemanforderungen, spezielle Hardwarefunktionen oder strengere Isolation können eine VM erforderlich machen.
+
+**Technologien:** VMware, VirtualBox, Hyper-V, KVM und Proxmox VE im VM-Umfeld; Docker, Rancher Desktop, Podman und containerd im Container-Umfeld. Kubernetes dient der Orchestrierung von Containern.
+
+## 9. Container, Image, Registry und Dockerfile
+
+| Begriff | Erklärung |
+| --- | --- |
+| Container | Ausführbare Instanz eines Images |
+| Image | Unveränderbare Vorlage mit Anwendung und Abhängigkeiten |
+| Registry | Speicher- und Verteilungsdienst für Images, z. B. GHCR |
+| Dockerfile | Rezept zum Erstellen eines Images |
+| Layer | Ebene eines Images |
+| Runtime | Software, die Container ausführt und verwaltet |
+
+~~~text
+Dockerfile -- docker build --> Image -- docker run --> Container
+                               |
+                          docker push
+                               |
+                            Registry
+~~~
+
+### Dockerfile-Anweisungen
+
+| Anweisung | Funktion |
+| --- | --- |
+| FROM | Basis-Image, z. B. Python inklusive Laufzeitumgebung |
+| WORKDIR | Arbeitsverzeichnis definieren |
+| RUN | Befehl beim Build ausführen, z. B. pip install flask |
+| COPY | Applikationscode oder Dateien ins Image kopieren |
+| EXPOSE | Container-Port dokumentieren; veröffentlicht ihn nicht |
+| CMD | Standard-Startbefehl setzen |
+
+Dateisystemänderungen beim Build bilden Image-Layer; nicht jede Dockerfile-Anweisung erzeugt eine neue Dateisystemschicht. Basis-Image, installierte Abhängigkeiten und Applikationscode ergeben gemeinsam das fertige Image.
+
+### Container Engines und Runtimes
+
+- Docker Engine (Moby): Images und Container verwalten.
+- containerd: Container-Lebenszyklus verwalten.
+- runc: Container auf Betriebssystemebene ausführen.
+- CRI-O: Container-Runtime für Kubernetes.
+- Podman: Container ohne zentralen Daemon verwalten.
+
+### Immutable Infrastructure
+
+In der Praxis werden Container ersetzt statt dauerhaft manuell angepasst. Änderungen am Code oder an der Konfiguration werden versioniert, ein neues Image wird gebaut und der Container neu erstellt.
+
+- Stop/Start oder normaler Restart: Änderungen in der beschreibbaren Container-Schicht bleiben erhalten.
+- Löschen und Neuerstellen: Diese Änderungen gehen verloren.
+- Externe Volumes und Bind-Mounts: Daten bleiben ausserhalb des Containers erhalten, sofern sie nicht separat gelöscht werden.
+
+### Self-Managed vs. Fully Managed
+
+Self-Managed bedeutet, dass Betrieb, Updates und Infrastruktur selbst verwaltet werden (z. B. Docker auf einer EC2-VM). Bei Fully Managed übernimmt der Anbieter einen grossen Teil dieser Aufgaben (z. B. AWS Fargate). Anwendungscode, Daten und Zugriffsrechte bleiben im jeweiligen Verantwortungsbereich des Kunden.
+
+## 10. Docker-Workflow und GHCR
+
+**Ziel:** Ein Nginx-Image bauen, lokal testen, Daten einbinden und das Image publizieren.
+
+~~~powershell
+docker build -f Dockerfile.app -t ghcr.io/sp1kedcherryx0/mein-image:v1 .
+docker run -d -p 8080:80 --name meincontainer ghcr.io/sp1kedcherryx0/mein-image:v1
+docker push ghcr.io/sp1kedcherryx0/mein-image:v1
+~~~
+
+Die Befehle werden im Ordner docker-uebung ausgeführt. Vor dem Push muss die Registry-Anmeldung erfolgt sein. Das persönliche PAT (classic) benötigt write:packages. Es darf nicht im Quellcode oder in Screenshots veröffentlicht werden.
+
+### Verwaltung
+
+| Befehl | Funktion |
+| --- | --- |
+| docker login ghcr.io | Registry-Anmeldung |
+| docker build | Image erstellen |
+| docker run | Container erstellen und starten |
+| docker push / docker pull | Image hoch- / herunterladen |
+| docker ps / docker ps -a | Laufende / alle Container anzeigen |
+| docker stop / docker start | Container stoppen / starten |
+| docker rm | Gestoppten Container löschen |
+| docker exec -it NAME /bin/sh | Shell im Container öffnen |
+| docker images / docker rmi | Images anzeigen / löschen |
+| docker logs NAME | Logs anzeigen |
+| docker system prune -a | Ungenutzte Ressourcen löschen; vorsichtig verwenden |
+
+Parameter: -d (Hintergrund), -p HOST:CONTAINER (Port-Mapping), -t (Tag), -f (Dockerfile-Pfad), -v (Mount), --name (Containername), -it (interaktive Shell), :ro (nur lesen), . (aktueller Build-Kontext).
+
+**Beobachtung:** Innerhalb eines Containers ist der Windows-Projektordner nicht automatisch verfügbar. Mit exit verlässt man die Linux-Shell und kehrt zu PowerShell zurück.
+
+## 11. Eigene Website und Image-Versionierung
+
+Die ÜK-Website wurde von einer einfachen Nginx-Seite zu einer responsiven Projektseite im violetten Design erweitert. Die im Repository gespeicherte Version trägt den Titel ÜK 210 | Cloud Studio. Sie enthält Cloud- und Docker-Inhalte, Navigation, Animationen und einen Dark Mode.
+
+Die Dateien befinden sich in docker-uebung/index.html und webserver-uebung/app/web/index.html. Beide HTML-Dateien sind im geprüften Stand identisch.
+
+**Update-Prozess:** HTML bearbeiten, neues Image mit einem neuen Tag bauen, alten Container stoppen und ersetzen. Danach das Image gegebenenfalls in die Registry pushen. Ein Tag wie latest ist veränderbar; ein Commit-SHA oder Versions-Tag kann zur nachvollziehbaren Versionierung verwendet werden. Ein Tag allein garantiert allerdings keine Unveränderbarkeit.
+
+## 12. Webserver mit Docker – Volume-Mount und Image-Build
+
+**Ziel:** Zwei Varianten für den gleichen Nginx-Webserver testen.
+
+### Variante A – Bind-Mount
+
+Im Ordner webserver-uebung:
+
+~~~powershell
+docker run -d -p 8080:80 --name web-vol -v "${PWD}/app/web:/usr/share/nginx/html:ro" nginx
+~~~
+
+Die lokale Website wird zur Laufzeit eingebunden. HTML-Änderungen werden beim Aktualisieren im Browser sichtbar.
+
+### Variante B – Image-Build
+
+Dockerfile: webserver-uebung/dockerfiles/Dockerfile.web.docker
+
+~~~dockerfile
+FROM nginx:alpine
+COPY app/web/ /usr/share/nginx/html/
+~~~
+
+~~~powershell
+docker build -f dockerfiles/Dockerfile.web.docker -t mein-webserver .
+docker run -d -p 8081:80 --name web-build mein-webserver
+~~~
+
+Das Image enthält eine Kopie der Website. Spätere Host-Änderungen sind erst nach neuem Build und Container-Ersatz sichtbar.
+
+| Kriterium | Bind-Mount | Image-Build |
+| --- | --- | --- |
+| Änderungen direkt sichtbar | Ja | Nein |
+| Erneuter Build für HTML-Änderung | Nein | Ja |
+| Host-Dateien erforderlich | Ja | Nein |
+| Entwicklung | Besonders geeignet | Möglich |
+| Produktion | Abhängig vom Einsatzzweck | Für statische Website meist besser |
+
+Variante B ist für reproduzierbare Deployments einer statischen Website besser geeignet. Bind-Mounts sind besonders praktisch in der Entwicklung.
+
+### Registry
+
+~~~powershell
+docker tag mein-webserver ghcr.io/sp1kedcherryx0/mein-webserver:v1
+docker push ghcr.io/sp1kedcherryx0/mein-webserver:v1
+docker pull ghcr.io/sp1kedcherryx0/mein-webserver:v1
+docker run -d -p 8082:80 --name web-registry ghcr.io/sp1kedcherryx0/mein-webserver:v1
+~~~
+
+Die drei Varianten sind auf localhost:8080, :8081 und :8082 erreichbar, sofern die Container laufen und die Ports frei sind. Ein Pull kann bereits vorhandene lokale Layer wiederverwenden.
+
+## 13. Alpine Linux
+
+Alpine Linux ist eine kleine Linux-Distribution. Beispiele sind nginx:alpine und python:3.11-alpine.
+
+- Kleinere Images und häufig schnellere Downloads.
+- Weniger vorinstallierte Pakete.
+- Paketmanager apk (bei Debian-basierten Images meist apt).
+- Alpine nutzt musl statt glibc; dadurch sind Kompatibilitätsprobleme möglich.
+- Ein kleineres Image ist nicht automatisch sicher oder frei von Schwachstellen.
+
+~~~powershell
+docker pull nginx:latest
+docker pull nginx:alpine
+docker images nginx
+docker exec web-vol cat /etc/os-release
+docker exec web-build cat /etc/os-release
+~~~
+
+Die letzten beiden Befehle benötigen die laufenden Nginx-Container. Image-Grössen hängen von Version und Plattform ab; konkrete Messwerte wurden nicht festgehalten.
+
+## 14. CI/CD-Pipelines
+
+CI (Continuous Integration) automatisiert Integration und Tests. CD (Continuous Delivery bzw. Continuous Deployment) unterstützt die automatisierte Auslieferung oder Bereitstellung.
+
+Eine Pipeline mit on: push startet beim Git-Push, nicht beim lokalen Commit. Mehrere lokale Commits können gemeinsam in einem Push übertragen werden. Die Pipeline baut und publiziert ein Image; ein laufender Container wird dadurch noch nicht automatisch aktualisiert.
+
+### Beispiel: GitHub Actions (Denkanstoss)
+
+Die folgende YAML-Konfiguration ist an die tatsächliche Ordnerstruktur dieses Repositorys angepasst. Sie könnte als .github/workflows/docker.yml abgelegt werden. Sie wird hier nur dokumentiert, nicht aktiviert.
+
+~~~yaml
+name: Docker Build and Push
+on: push
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Login
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}-webserver"
+          docker build -f webserver-uebung/dockerfiles/Dockerfile.web.docker -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" webserver-uebung
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$GITHUB_SHA"
+~~~
+
+Die Pipeline verwendet ein eigenes Package auf Basis des Repository-Namens, damit sie nicht versehentlich ein bereits manuell angelegtes Package überschreibt. Ein bestehendes Package muss dem Repository Schreibzugriff gewähren. Die Checkout-Version muss verfügbar sein. Für produktive Workflows sollten auch Tests, abgesicherte Versionen der Actions und ein geeigneter Deployment-Schritt berücksichtigt werden.
+
+Der Git-Bonus prüft mit test -f index.html, ob die Datei existiert. Das ist als mögliche Pipeline beschrieben, wurde aber im Git-Übungsrepository nicht eingerichtet.
+
+## 15. Python-Webserver mit Flask
+
+**Ziel:** Eine Python-Anwendung erstellen und als Docker-Container veröffentlichen.
+
+Die Datei python-docker/app/python-web/app.py liest den URL-Parameter name und gibt eine Begrüssung zurück.
+
+- Flask: Python-Webframework.
+- @app.route('/'): Route für die Startseite.
+- request.args.get('name', 'World'): Name aus der URL, Standardwert World.
+- escape(): Maskiert HTML-Sonderzeichen in Benutzereingaben.
+- app.run(host='0.0.0.0', port=8080): Startet den Entwicklungsserver.
+
+Dockerfile: python-docker/dockerfiles/Dockerfile.python. Es nutzt python:3.11-alpine, installiert Flask mit pip und kopiert app.py ins Image.
+
+Im Ordner python-docker:
+
+~~~powershell
+docker build -f dockerfiles/Dockerfile.python -t ghcr.io/sp1kedcherryx0/python-web:v1 .
+docker run -d -p 8080:8080 --name python-web ghcr.io/sp1kedcherryx0/python-web:v1
+docker push ghcr.io/sp1kedcherryx0/python-web:v1
+~~~
+
+URL: http://localhost:8080/?name=Test. Erwartete Ausgabe: Hello, Test!
+
+Der Flask-Entwicklungsserver ist für die Übung geeignet, nicht als produktiver Webserver vorgesehen.
+
+## 16. Sicherheitscheck mit Docker Scout
+
+**Ziel:** Container-Images auf bekannte Schwachstellen überprüfen und die Ergebnisse unterschiedlicher Basis-Images vergleichen.
+
+Docker Scout erstellt bzw. analysiert eine Software-Stückliste (SBOM) und ordnet enthaltenen Komponenten bekannte Schwachstellen zu. CVE steht für Common Vulnerabilities and Exposures.
+
+Schweregrade: Critical, High, Medium und Low. Die tatsächliche Relevanz hängt auch vom Einsatzkontext und der Erreichbarkeit der Schwachstelle ab.
+
+### Installation und Fehlerbehebung
+
+Rancher Desktop enthält Docker Scout nicht zwingend. Der Befehl docker scout war zunächst unbekannt. Die Windows-Version wurde aus dem offiziellen [Scout-Release-Repository](https://github.com/docker/scout-cli/releases) heruntergeladen, entpackt und als docker-scout.exe im persönlichen Plugin-Ordner unter .docker/cli-plugins abgelegt. Die Installation wurde anschliessend als erfolgreich gemeldet.
+
+~~~powershell
+docker scout version
+docker scout cves ghcr.io/sp1kedcherryx0/python-web:v1
+docker pull python:3.11
+docker pull python:3.11-alpine
+docker scout cves python:3.11
+docker scout cves python:3.11-alpine
+docker images python
+~~~
+
+| Image | Critical | High | Medium | Low |
+| --- | --- | --- | --- | --- |
+| Eigenes Python-Web-Image | – | – | – | – |
+| python:3.11 | – | – | – | – |
+| python:3.11-alpine | – | – | – | – |
+
+Die tatsächlichen CVE-Zahlen sind nicht übermittelt worden. Ein Strich bedeutet nicht gemessen bzw. nicht dokumentiert, nicht null Schwachstellen. Die Scan-Ergebnisse ändern sich mit Image-Versionen und aktualisierten Schwachstellendaten.
+
+## 17. File-Reader – COPY und Bind-Mount
+
+**Ziel:** Build-Zeit und Laufzeit-Datenhaltung unterscheiden.
+
+Die Flask-App python-docker/app/file-reader/app.py liest bei jedem Seitenaufruf die Datei /data/data.txt aus. Das Dockerfile kopiert data.txt beim Build in das Image.
+
+Im Ordner python-docker:
+
+~~~powershell
+docker build -f dockerfiles/Dockerfile.reader -t file-reader:v1 .
+docker run -d -p 8081:8080 --name file-reader file-reader:v1
+Start-Process "http://localhost:8081"
+Set-Content -Encoding utf8 app/file-reader/data.txt "Neue Daten"
+~~~
+
+Nach einer Änderung der lokalen Datei bleibt die Ausgabe beim Container ohne Mount unverändert: COPY hat die Datei während des Builds kopiert.
+
+Danach wird der Container mit einem Bind-Mount neu erstellt:
+
+~~~powershell
+docker stop file-reader
+docker rm file-reader
+docker run -d -p 8081:8080 --name file-reader -v "${PWD}/app/file-reader/data.txt:/data/data.txt:ro" file-reader:v1
+Set-Content -Encoding utf8 app/file-reader/data.txt "Bind-Mount funktioniert!"
+~~~
+
+Beim Aktualisieren der Seite sind die Änderungen direkt sichtbar, ohne ein neues Image zu bauen. Der Mount überlagert die Datei im Image.
+
+| Kriterium | COPY | Bind-Mount |
+| --- | --- | --- |
+| Zeitpunkt | Build | Laufzeit |
+| Quelle | Image-Layer | Host-Datei |
+| Änderungen am Host sichtbar | Nein | Ja |
+| Neuer Build nötig | Ja | Nein |
+| Verwendung | Code und feste Ressourcen | Veränderbare Daten oder Konfiguration |
+
+**Ergebnis:** Die File-Reader-App, das Dockerfile und die Testdatei sind im GitHub-Repository vorhanden. Der Inhalt der eingecheckten Testdatei lautet Bind-Mount funktioniert! Die tatsächliche laufende Container-Ausgabe wurde bei der GitHub-Prüfung nicht erneut getestet.
+
+## 18. Virtuelle Python-Umgebung (venv)
+
+Eine virtuelle Umgebung installiert Bibliotheken isoliert pro Python-Projekt.
+
+~~~powershell
+python -m venv .venv
+./.venv/Scripts/Activate.ps1
+pip install flask
+deactivate
+~~~
+
+Die virtuelle Umgebung gehört nicht ins Git-Repository und wird über .gitignore ausgeschlossen. Im einfachen Docker-Image erfolgt die Isolation bereits durch den Container; eine zusätzliche venv ist dort meist nicht notwendig.
+
+## 19. Auftrag 4.1 – Container-Orchestrierung (10.12.2026)
+
+**Ziel:** Verstehen, wie mehrere Container automatisch verwaltet, überwacht, skaliert und aktualisiert werden.
+
+### Warum braucht man Container-Orchestrierung?
+
+- Viele Container auf mehreren Hosts zentral verwalten.
+- Ausgefallene Instanzen automatisch neu starten oder ersetzen.
+- Anfragen auf mehrere Instanzen verteilen.
+- Bei Bedarf zusätzliche Instanzen bereitstellen.
+- Updates kontrolliert ausrollen und die Verfügbarkeit verbessern.
+
+### Wie funktioniert sie?
+
+Der gewünschte Zustand wird in einer Konfiguration beschrieben, beispielsweise als Kubernetes-YAML. Der Orchestrator überwacht den tatsächlichen Zustand und versucht, Abweichungen vom gewünschten Zustand auszugleichen. Ein Scheduler weist Workloads geeigneten Nodes zu. Automatische Skalierung muss entsprechend konfiguriert werden.
+
+~~~mermaid
+flowchart TD
+    A["Gewünschter Zustand: 3 Instanzen"] --> O["Orchestrator / Control Plane"]
+    O --> N1["Node 1"]
+    O --> N2["Node 2"]
+    N1 --> P1["App v1"]
+    N1 --> P2["App v1"]
+    N2 --> P3["App v1"]
+    P1 -. Status .-> O
+    P2 -. Status .-> O
+    P3 -. Status .-> O
+~~~
+
+### Technologien
+
+| Technologie | Funktion |
+| --- | --- |
+| Kubernetes (K8s) | Orchestrierung von Container-Workloads über mehrere Nodes |
+| Docker Swarm | Container-Orchestrierung innerhalb eines Docker-Clusters |
+| HashiCorp Nomad | Orchestrierung von Containern und anderen Workloads |
+| Amazon EKS | Verwaltetes Kubernetes auf AWS |
+| Azure AKS | Verwaltetes Kubernetes auf Azure |
+| Google GKE | Verwaltetes Kubernetes auf Google Cloud |
+| OpenShift | Kubernetes-basierte Container-Plattform |
+| Docker Compose | Deklarative Verwaltung zusammengehörender Container, typischerweise auf einem einzelnen Host |
+
+Compose ist für lokale Multi-Container-Anwendungen geeignet, ersetzt jedoch nicht alle Funktionen eines Cluster-Orchestrators.
+
+### Horizontale und vertikale Skalierung
+
+| Horizontal | Vertikal |
+| --- | --- |
+| Mehr oder weniger Instanzen | Mehr oder weniger Ressourcen je Instanz |
+| Scale Out / Scale In | Scale Up / Scale Down |
+| Beispiel: 1 auf 3 Webserver | Beispiel: 2 auf 4 CPU-Kerne |
+
+~~~mermaid
+flowchart TD
+    U["Benutzer"] --> L["Load Balancer"]
+    L --> A["App 1"]
+    L --> B["App 2"]
+    L --> C["App 3"]
+~~~
+
+Horizontale Skalierung verteilt Anfragen auf zusätzliche Instanzen. Anwendungen sollten dabei möglichst zustandslos sein oder einen gemeinsamen externen Datenspeicher verwenden. Zustandsbehaftete Dienste benötigen zusätzliche Planung.
+
+### Deployment-Strategien
+
+| Strategie | Ablauf | Vorteil / Nachteil |
+| --- | --- | --- |
+| Recreate | Alte Version stoppen, neue starten | Einfach, aber mögliche Ausfallzeit |
+| Rolling Update | Instanzen schrittweise ersetzen | Geringe Ausfallzeit bei passender Konfiguration; Versionen müssen zeitweise zusammen funktionieren |
+| Blue-Green | Zweite vollständige Umgebung aufbauen und Traffic umschalten | Schneller Wechsel und möglicher Rollback; mehr Ressourcen |
+| Canary | Neue Version zunächst für einen kleinen Teil des Traffics | Risiko begrenzen; Monitoring und Traffic-Steuerung erforderlich |
+
+~~~text
+Recreate:      [v1 v1 v1] -> [       ] -> [v2 v2 v2]
+Rolling:       [v1 v1 v1] -> [v1 v1 v2] -> [v1 v2 v2] -> [v2 v2 v2]
+Blue-Green:    [Blue: v1] aktiv | [Green: v2] bereit -> Traffic zu Green
+Canary:        95 % Traffic zu v1 | 5 % zu v2 -> prüfen -> Anteil erhöhen
+~~~
+
+Die Anteile im Canary-Beispiel sind illustrative Werte, keine Messwerte aus der Übung.
+
+**Merksatz:** Docker führt Container aus. Ein Orchestrator verwaltet den gewünschten Zustand mehrerer Workloads.
+
+## 20. Docker Compose – Analyse und Tutorial (10.12.2026)
+
+**Ziel:** Das offizielle Docker Compose Getting Started Tutorial nachvollziehen und eine Flask-Anwendung mit Redis als zusammengehörendes System bereitstellen.
+
+### Architektur
+
+~~~mermaid
+flowchart TD
+    U["Browser / Windows: localhost:8000"] -->|"HTTP: 8000 auf 5000"| W
+    subgraph C["Compose-Projekt: internes Netzwerk"]
+        W["web: Flask / Python, Port 5000"]
+        R["redis: Redis, Port 6379"]
+        W -->|"Redis-Protokoll: redis:6379"| R
+        R -->|"AOF-Daten in /data"| V[("Named Volume: redis-data")]
+    end
+~~~
+
+| Container | Aufgabe |
+| --- | --- |
+| web | Nimmt HTTP-Anfragen an, erhöht den Besucherzähler in Redis und gibt den Zähler an den Browser zurück. |
+| redis | Verwaltet den Zähler im Arbeitsspeicher. AOF und das Named Volume ermöglichen persistente Datenhaltung. |
+
+**Was ist Redis?** Redis ist ein schneller In-Memory-Datenspeicher, der unter anderem Schlüssel-Wert-Paare unterstützt. Typische Einsätze sind Caching, Sessions und Zähler. In dieser Übung erhöht cache.incr("hits") den Zähler atomar und liefert dessen neuen Wert zurück. Redis kann Daten zusätzlich dauerhaft speichern.
+
+### Ports und Kommunikation
+
+| Port | Bedeutung |
+| --- | --- |
+| 8000 | Host-Port für den Browser (aus APP_PORT) |
+| 5000 | Interner Flask-Port |
+| 6379 | Interner Redis-Port |
+
+Compose erstellt ein internes Netzwerk. Der Service-Name redis dient als DNS-Name; Flask verbindet sich über redis:6379 mit Redis. Redis benötigt keinen veröffentlichten Host-Port. Das Port-Mapping 8000:5000 leitet Browseranfragen vom Host an den Web-Container weiter.
+
+### Bedeutung von ENV im Dockerfile
+
+ENV definiert Umgebungsvariablen, die ab der jeweiligen Anweisung beim Build und standardmässig in Containern verfügbar sind.
+
+~~~dockerfile
+ENV FLASK_APP=app.py
+ENV FLASK_RUN_HOST=0.0.0.0
+~~~
+
+FLASK_APP gibt die Flask-Anwendung an. FLASK_RUN_HOST sorgt dafür, dass Flask nicht nur auf der Loopback-Schnittstelle lauscht. Compose kann Variablen zur Laufzeit mit environment setzen oder überschreiben. Die lokale .env-Datei wird hier für die Variablen-Ersetzung in Compose verwendet; sie ist nicht automatisch vollständig im Container verfügbar. Zugangsdaten gehören nicht in Dockerfile-ENV oder ins Image.
+
+### Tatsächliche Projektdateien
+
+~~~text
+compose-demo/
+  .dockerignore
+  Dockerfile
+  app.py
+  compose.yaml
+  infra.yaml
+  config.example
+  requirements.txt
+~~~
+
+- app.py: Flask-Anwendung mit Redis-Verbindung.
+- requirements.txt: Abhängigkeiten flask und redis.
+- Dockerfile: python:3.12-alpine, Arbeitsverzeichnis /code, Installation der Abhängigkeiten, Flask-Start.
+- compose.yaml: Web-Service, Ports, Umgebungsvariablen, Abhängigkeit von Redis und Compose Watch.
+- infra.yaml: Redis-Service, Healthcheck und Named Volume.
+- config.example: Vorlage für die lokale .env-Datei (APP_PORT, REDIS_HOST, REDIS_PORT).
+- .dockerignore: Schränkt den Build-Kontext ein, unter anderem für .env und Python-Cache.
+
+### Starten und testen (PowerShell)
+
+Im Hauptordner M210:
+
+~~~powershell
+Push-Location compose-demo
+if (-not (Test-Path .env)) { Copy-Item config.example .env }
+docker compose version
+docker compose config
+docker compose up -d --build
+docker compose ps
+Start-Process "http://localhost:8000"
+docker compose exec redis redis-cli ping
+docker compose exec redis redis-cli GET hits
+~~~
+
+Erwartet: PONG beim Healthcheck und ein steigender Zähler bei wiederholten Seitenaufrufen. Die Antwort der eingecheckten Flask-App lautet "Hello from Docker! Visiters: ..." (Schreibweise unverändert aus dem Programmcode). Bei Problemen: docker compose logs web oder docker compose logs redis.
+
+### Healthcheck und Persistenz
+
+Redis wird in infra.yaml mit redis-cli ping geprüft. depends_on mit service_healthy verzögert den Web-Start, bis Redis bereit ist. Das ist keine dauerhafte Ausfallbehandlung: Bei einem späteren Redis-Ausfall muss die Anwendung entsprechend reagieren.
+
+~~~powershell
+docker compose exec redis redis-cli GET hits
+docker compose down
+docker compose up -d
+docker compose exec redis redis-cli GET hits
+~~~
+
+Bei einem normalen down bleibt das Named Volume erhalten. Der Zähler sollte wieder verfügbar sein. Mit down -v würden die zugehörigen Volumes und damit auch der Zähler gelöscht.
+
+### Compose Watch und Include
+
+- include: Bindet infra.yaml in das Compose-Modell ein.
+- develop.watch: Überwacht lokale Dateien während der Entwicklung.
+- sync+restart: Synchronisiert Änderungen und startet den Dienst neu.
+- rebuild: Baut beim Ändern der Abhängigkeiten das Image neu.
+
+~~~powershell
+docker compose down
+docker compose up --watch
+~~~
+
+In einem zweiten Terminal app.py bearbeiten, im Browser aktualisieren und die Logs beobachten. Watch mit Ctrl+C beenden und die Umgebung herunterfahren:
+
+~~~powershell
+docker compose down
+Pop-Location
+~~~
+
+Die Konfiguration benötigt eine Compose-Version mit Unterstützung für include und sync+restart. Die verwendete Flask-Option --debug ist für die lokale Entwicklung gedacht, nicht für den Produktivbetrieb.
+
+## 21. Eigene HTML-Website mit Docker Compose (Transfer aus Auftrag 3.4)
+
+**Ziel:** Die bestehende statische Cloud-Studio-Website deklarativ mit Compose starten, ohne den gesamten docker run-Befehl manuell anzugeben.
+
+Die vorhandene Datei webserver-uebung/docker-compose.yml lautet:
+
+~~~yaml
+services:
+  website:
+    image: nginx:alpine
+    container_name: compose-website
+    ports:
+      - "8080:80"
+    volumes:
+      - ./app/web:/usr/share/nginx/html:ro
+    restart: unless-stopped
+~~~
+
+~~~mermaid
+flowchart LR
+    B["Browser: localhost:8080"] -->|"8080 auf 80"| N["Nginx-Container: Port 80"]
+    H["Host: app/web/index.html"] -->|"Read-only Bind-Mount"| N
+~~~
+
+Nginx eignet sich für statische HTML-, CSS- und JavaScript-Dateien. Alpine ist eine kleine Basis-Distribution. Port 8080 wird am Host veröffentlicht und mit Port 80 im Container verbunden. Der Bind-Mount liefert die Dateien vom Host; :ro schützt den Mount vor Schreibzugriff durch den Container.
+
+~~~powershell
+Push-Location webserver-uebung
+docker ps
+docker compose -f docker-compose.yml config
+docker compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml ps
+Start-Process "http://localhost:8080"
+~~~
+
+Vor dem Start muss Port 8080 frei sein. Nur den eigenen Container stoppen, der den Port belegt. Falls die ältere ausführbare Datei docker-compose verfügbar ist, kann alternativ docker-compose up -d verwendet werden.
+
+Änderungen an app/web/index.html werden beim Neuladen im Browser sichtbar. Anschliessend kann der Dienst mit folgendem Befehl gestoppt und entfernt werden:
+
+~~~powershell
+docker compose -f docker-compose.yml down
+Pop-Location
+~~~
+
+### Wichtige Compose-Kommandos
+
+| Befehl | Funktion |
+| --- | --- |
+| docker compose config | Konfiguration auflösen und prüfen |
+| docker compose up -d | Dienste im Hintergrund starten |
+| docker compose up --build -d | Images bauen und Dienste starten |
+| docker compose ps | Dienste und Status anzeigen |
+| docker compose logs | Logs anzeigen |
+| docker compose stop | Dienste stoppen |
+| docker compose down | Container und Projektnetzwerk entfernen |
+| docker compose up --watch | Entwicklungsänderungen überwachen |
+| docker compose down -v | Zusätzlich die zugehörigen Named Volumes löschen (Datenverlust möglich) |
+
+**Ergebnis der Repository-Prüfung:** Die sieben Dateien unter compose-demo und die Docker-Compose-Datei für die HTML-Website sind auf GitHub vorhanden. Der erfolgreiche Push ist bestätigt. Die tatsächliche lokale Ausführung, Browserausgabe und Redis-Zählerwerte wurden nicht erneut überprüft.
+
+## 22. Persönliche Lernreflexion
+
+### Was habe ich gelernt?
+
+- Cloud-Merkmale, Service- und Deployment-Modelle unterscheiden.
+- Angebote von AWS, Azure und Google Cloud vergleichen.
+- Quellcode mit Git versionieren, Branches erstellen und mergen.
+- FTP/FTPS als Übertragungsweg verstehen.
+- Docker mit Rancher Desktop und WSL 2 einsetzen.
+- Anwendungen mit Dockerfiles bauen, starten und über GHCR verteilen.
+- Images auf bekannte Schwachstellen überprüfen und Alpine einordnen.
+- COPY von Bind-Mounts unterscheiden.
+- Einen automatisierten Docker-Build in einer CI/CD-Pipeline erklären.
+- Horizontale Skalierung und Deployment-Strategien unterscheiden.
+- Eine Multi-Container-Anwendung mit Flask und Redis sowie eine statische Website mit Docker Compose konfigurieren.
+
+### Herausforderungen
+
+- GitHub-Authentifizierung und fehlende origin-Verbindung.
+- FTP-Anmeldung (530).
+- Unterscheidung zwischen PowerShell und Container-Shell.
+- Port-Konflikte zwischen mehreren Containern.
+- Docker Scout als separates CLI-Plugin installieren.
+- Fehlende File-Reader-Dateien im ursprünglichen Ordner ergänzen.
+
+### Was möchte ich vertiefen?
+
+CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit, persistente Datenhaltung, fortgeschrittenes Docker Compose und Kubernetes.
+
+**Fazit:** Die Aufgaben zeigen den Zusammenhang zwischen Cloud Computing, Versionsverwaltung und Containerisierung. Besonders wichtig für DevOps sind nachvollziehbare Änderungen, reproduzierbare Images, sichere Abhängigkeiten und eine klare Trennung zwischen Anwendungscode und Laufzeitdaten.
+
+## 23. Nachweise und offene Punkte
+
+| Nachweis | Status |
+| --- | --- |
+| Git-Übung mit sechs Commits und Merge | Auf GitHub geprüft |
+| M210-Quellcode und vier Dockerfiles | Auf GitHub geprüft |
+| Hello-World-Container | Erfolgreiche Ausgabe gesehen |
+| Docker Scout Installation | Vom Lernenden als erfolgreich gemeldet |
+| GHCR-Upload | Vom Lernenden gemeldet; Packages hier nicht separat überprüft |
+| Lokale Container und CVE-Ergebnisse | Nicht erneut auf dem eigenen Rechner geprüft |
+| FTP-Upload | Erfolg nicht bestätigt |
+| CI/CD | Als Denkanstoss dokumentiert, nicht eingerichtet |
+| Docker Compose: Flask und Redis | Konfiguration und Quellcode auf GitHub geprüft |
+| Docker Compose: HTML-Website | Compose-Datei auf GitHub geprüft |
+| Redis-Persistenz, Browser- und Watch-Tests | Erwartete Ergebnisse dokumentiert; lokal nicht erneut geprüft |
+
+Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Scout-Ergebnisse ergänzt werden. Keine Passwörter oder Tokens in Screenshots aufnehmen.
+
+## Quellen und Grundlagen
+
+- Kursaufträge des Moduls 210
+- [NIST SP 800-145 – The NIST Definition of Cloud Computing](https://csrc.nist.gov/pubs/sp/800/145/final)
+- [Docker-Dokumentation](https://docs.docker.com/)
+- [Docker Scout CLI](https://github.com/docker/scout-cli)
+- [Rancher Desktop](https://docs.rancherdesktop.io/)
+- [Git](https://git-scm.com/doc)
+- [GitHub-Dokumentation](https://docs.github.com/)
+- [Python venv](https://docs.python.org/3/library/venv.html)
+
+- [Docker Compose Getting Started](https://docs.docker.com/compose/gettingstarted/)
+- [Docker Compose – Dokumentation](https://docs.docker.com/compose/)
+- [Kubernetes – Konzepte](https://kubernetes.io/docs/concepts/)
+- [Redis – Dokumentation](https://redis.io/docs/latest/)
