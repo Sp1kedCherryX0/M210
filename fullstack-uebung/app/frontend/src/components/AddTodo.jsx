@@ -1,33 +1,26 @@
-import React from "react";
+import React, { useState } from "react";
 
-export default class AddTodo extends React.Component {
-  handleSubmit = (e) => {
-    e.preventDefault();
-    const { value } = e.target.elements.value;
-    if (value.length > 0) {
-      this.props.handleAddTodo(value);
-      e.target.reset();
-    }
-  };
+export default function AddTodo({ handleAddTodo, saving, disabled }) {
+  const [value, setValue] = useState("");
 
-  render() {
-    return (
-      <form
-        noValidate
-        onSubmit={this.handleSubmit}
-        className="new-todo form-group"
-      >
-        <input
-          type="text"
-          name="value"
-          required
-          minLength={1}
-          className="form-control"
-        />
-        <button className="btn btn-primary" type="submit">
-          Add Todo
-        </button>
-      </form>
-    );
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const text = value.trim();
+    if (!text || saving || disabled) return;
+    if (await handleAddTodo(text)) setValue("");
   }
+
+  return (
+    <form className="studio-add" onSubmit={handleSubmit}>
+      <label className="studio-input-wrap">
+        <span className="studio-input-label">NEW TASK</span>
+        <input name="value" type="text" aria-label="New task" required
+          placeholder="What needs to be done?" value={value}
+          disabled={saving || disabled} onChange={(e) => setValue(e.target.value)} />
+      </label>
+      <button type="submit" className="studio-add-button" disabled={!value.trim() || saving || disabled}>
+        <span aria-hidden="true">+</span> {saving ? "Adding…" : "Add Todo"}
+      </button>
+    </form>
+  );
 }
