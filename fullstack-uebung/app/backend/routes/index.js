@@ -23,6 +23,31 @@ const routes = (app) => {
       });
   });
 
+  // Persist the completion state; older todos without this field remain unchecked.
+  router.patch("/todos/:id", async (req, res) => {
+    const { id } = req.params;
+    const completed = req.body?.completed;
+
+    if (!/^[a-f0-9]{24}$/i.test(id) || typeof completed !== "boolean") {
+      return serverResponses.sendError(res, messages.BAD_REQUEST);
+    }
+
+    try {
+      const todo = await Todo.findByIdAndUpdate(
+        id,
+        { $set: { completed } },
+        { returnDocument: "after", runValidators: true }
+      );
+      if (!todo) {
+        return serverResponses.sendError(res, messages.NOT_FOUND);
+      }
+      return serverResponses.sendSuccess(res, messages.SUCCESSFUL_UPDATE, todo);
+    } catch (e) {
+      console.error("Todo update failed:", e);
+      return serverResponses.sendError(res, messages.INTERNAL_SERVER_ERROR);
+    }
+  });
+
   router.get("/", (req, res) => {
     Todo.find({}, { __v: 0 })
       .then((todos) => {
