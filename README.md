@@ -31,6 +31,7 @@ Rancher Desktop muss gestartet sein. Falls ein Container nicht startet, zuerst m
 | [python-docker](python-docker/) | Flask-Webserver, File-Reader, Docker Scout und Bind-Mount | http://localhost:8080/?name=Test und http://localhost:8081 |
 | [compose-demo](compose-demo/) | Flask und Redis mit Healthcheck, Persistenz und Watch | http://localhost:8000 |
 | [Compose-Website](webserver-uebung/docker-compose.yml) | Statische Website mit Nginx und Compose | http://localhost:8080 |
+| [fullstack-uebung](fullstack-uebung/) | React, Express und MongoDB mit Netzwerktrennung und Persistenz | http://localhost:3000 |
 
 ## Repository herunterladen
 
@@ -207,6 +208,72 @@ docker compose -f docker-compose.yml down
 Pop-Location
 ~~~
 
+## 6. Auftrag 4.3: Full-Stack mit Docker Compose
+
+Das [Full-Stack-Projekt](fullstack-uebung/) enthält eine React-Todo-Anwendung mit Node.js/Express-Backend und MongoDB. Die vorhandene [Compose-Datei](fullstack-uebung/docker-compose/docker-compose.yml) verbindet die drei Services über zwei dedizierte Netzwerke.
+
+~~~mermaid
+flowchart LR
+    B["Browser: localhost:3000"] -->|"127.0.0.1:3000 auf 3000"| F["Frontend: React / Vite"]
+    F <-->|"frontend-net: HTTP /api"| A["Backend: Express"]
+    A <-->|"backend-net: mongo:27017"| M[("MongoDB 8.3.9")]
+    M <-->|"/data/db"| V[("mongo-data")]
+~~~
+
+| Service | Funktion | Netzwerk |
+| --- | --- | --- |
+| frontend | Benutzeroberfläche und Vite-Proxy; Port 3000 lokal veröffentlicht | frontend-net |
+| backend | Express-API und Datenbankzugriff; Port 3000 intern | frontend-net, backend-net |
+| mongo | Datenbank auf Port 27017; persistentes Volume unter /data/db | backend-net |
+
+### Starten
+
+Rancher Desktop muss laufen und Host-Port 3000 muss frei sein. Node.js und MongoDB müssen nicht separat auf Windows installiert werden.
+
+~~~powershell
+Push-Location fullstack-uebung/docker-compose
+docker compose config
+docker compose up -d --build
+docker compose ps
+Start-Process "http://localhost:3000"
+~~~
+
+Im Browser ein Todo erstellen und die Seite aktualisieren. Erwartet wird, dass die Aufgabe erhalten bleibt. Nur das Frontend besitzt einen veröffentlichten Host-Port, gebunden an 127.0.0.1. Frontend und MongoDB teilen kein Netzwerk; das Backend ist mit beiden Netzwerken verbunden.
+
+### Netzwerke und API prüfen
+
+~~~powershell
+docker compose exec backend getent hosts mongo
+docker compose exec frontend getent hosts backend
+docker compose exec frontend getent hosts mongo
+Invoke-RestMethod "http://localhost:3000/api"
+~~~
+
+Die ersten beiden DNS-Abfragen sollten eine IP-Adresse liefern, die dritte keine. Die API-Abfrage läuft über das Frontend. Bei Problemen helfen docker compose logs backend und docker compose logs mongo.
+
+### Datenpersistenz prüfen
+
+Zuerst ein Todo im Browser erstellen, dann:
+
+~~~powershell
+docker compose down
+docker compose up -d
+docker compose ps
+Start-Process "http://localhost:3000"
+docker volume ls
+~~~
+
+Das Todo sollte noch vorhanden sein: Das Named Volume mongo-data überlebt ein normales down. Ein down -v würde das Volume und seine Daten entfernen.
+
+~~~powershell
+docker compose down
+Pop-Location
+~~~
+
+**Versionshinweis:** Die Aufgabenstellung verlangt mongo:8.3.9. Die Original-README empfiehlt mittlerweile mongo:8.3.17 wegen einer möglichen Kernel-Inkompatibilität älterer Versionen. Bei Startproblemen die Logs prüfen und eine Änderung mit der Kursleitung absprechen. Die vorhandene Compose-Datei bleibt unverändert. Die Anwendung ist für lokale Lernzwecke vorgesehen, nicht für den Produktivbetrieb.
+
+Die ausführliche Erklärung, Konfiguration und Testanleitung steht in [Kapitel 22 der Lerndokumentation](LERNDOKU.md#22-auftrag-43--full-stack-setup-mit-docker-compose-10122026). Der Git-Push wurde geprüft; lokale Laufzeittests sind nicht erneut verifiziert.
+
 ## Images über GHCR veröffentlichen
 
 Beispiel mit dem zuvor lokal gebauten Image mein-webserver (im persönlichen GitHub-Konto den eigenen Benutzernamen verwenden):
@@ -227,7 +294,7 @@ Für einen Push ist beim persönlichen PAT (classic) die Berechtigung write:pack
 
 ## Weitere Lernaufgaben
 
-Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Architekturdiagramme und Fehlerbehebung.
+Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, Architekturdiagramme und Fehlerbehebung.
 
 Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver Workflow eingerichtet. Die FTP-Collage und tatsächliche Scout-Scanwerte sind nicht im Repository dokumentiert bzw. vorhanden. Die lokalen Laufzeittests und GHCR-Packages wurden nicht erneut überprüft.
 
@@ -241,3 +308,5 @@ Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver 
 - [Python-Dokumentation](https://docs.python.org/3/library/venv.html)
 
 - [Docker Compose Tutorial](https://docs.docker.com/compose/gettingstarted/)
+
+- [Originalprojekt docker-compose-sample](https://github.com/modul-i-ch-109/docker-compose-sample)
