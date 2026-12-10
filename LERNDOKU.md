@@ -766,7 +766,217 @@ Pop-Location
 
 **Ergebnis der Repository-Prüfung:** Die sieben Dateien unter compose-demo und die Docker-Compose-Datei für die HTML-Website sind auf GitHub vorhanden. Der erfolgreiche Push ist bestätigt. Die tatsächliche lokale Ausführung, Browserausgabe und Redis-Zählerwerte wurden nicht erneut überprüft.
 
-## 22. Persönliche Lernreflexion
+## 22. Auftrag 4.3 – Full-Stack-Setup mit Docker Compose (10.12.2026)
+
+**Ziel:** Eine vollständige Anwendung aus Frontend, Backend und Datenbank mit Docker Compose orchestrieren. Die drei Services sollen zusammenarbeiten, über getrennte Netzwerke verbunden sein und Daten dauerhaft speichern.
+
+### Ausgangslage und Umsetzung
+
+Als Grundlage dient das [Beispiel-Repository docker-compose-sample](https://github.com/modul-i-ch-109/docker-compose-sample). Die bestehende Todo-Anwendung verwendet React mit Vite, Node.js mit Express und MongoDB mit Mongoose. Der Quellcode und die Dockerfiles wurden übernommen; die fehlende Compose-Datei wurde ergänzt. Das vollständige Projekt befindet sich unter [fullstack-uebung/](fullstack-uebung/). Die ursprüngliche MIT-Lizenz bleibt erhalten.
+
+### Architektur und Datenfluss
+
+~~~mermaid
+flowchart LR
+    B["Browser: localhost:3000"] -->|"127.0.0.1:3000 auf 3000"| F
+    subgraph FN["frontend-net"]
+        F["frontend: React / Vite, Port 3000"]
+    end
+    A["backend: Node.js / Express, Port 3000"]
+    subgraph BN["backend-net"]
+        M[("mongo: MongoDB 8.3.9, Port 27017")]
+    end
+    F <-->|"HTTP /api, backend:3000"| A
+    A <-->|"MongoDB-Protokoll, mongo:27017"| M
+    M <-->|"/data/db"| V[("Named Volume: mongo-data")]
+~~~
+
+Der Backend-Service gehört beiden Netzwerken an und verbindet die Anwendungsschichten auf API-Ebene. Frontend und MongoDB teilen kein Netzwerk.
+
+| Service | Aufgabe | Netzwerk | Port im Container |
+| --- | --- | --- | --- |
+| frontend | Benutzeroberfläche anzeigen, Todo-Eingaben erfassen, API-Anfragen über Vite weiterleiten | frontend-net | 3000 |
+| backend | HTTP-Anfragen verarbeiten, Anwendungslogik ausführen, Daten lesen und schreiben | frontend-net und backend-net | 3000 |
+| mongo | Todo-Dokumente in MongoDB speichern | backend-net | 27017 |
+
+1. Der Browser öffnet http://localhost:3000 und lädt die React-Anwendung.
+2. React ruft die relativen API-Pfade /api und /api/todos auf.
+3. Der Vite-Proxy leitet diese Anfragen an http://backend:3000 weiter.
+4. Express verarbeitet die Anfragen. Mongoose verbindet sich über mongodb://mongo:27017/TodoApp mit MongoDB.
+5. MongoDB speichert die Aufgaben in /data/db. Die Antworten gelangen über Backend und Frontend zum Browser zurück.
+
+MongoDB ist eine dokumentenorientierte NoSQL-Datenbank. Daten werden in Collections als BSON-Dokumente gespeichert, die JSON-Objekten ähneln. Anders als beim Redis-Zähler der vorherigen Übung werden hier strukturierte Todo-Dokumente verwaltet.
+
+### Tatsächliche Compose-Konfiguration
+
+Datei: [fullstack-uebung/docker-compose/docker-compose.yml](fullstack-uebung/docker-compose/docker-compose.yml)
+
+~~~yaml
+services:
+  mongo:
+    image: mongo:8.3.9
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - backend-net
+
+  backend:
+    build:
+      context: ..
+      dockerfile: dockerfiles/Dockerfile.backend
+    depends_on:
+      - mongo
+    networks:
+      - backend-net
+      - frontend-net
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: dockerfiles/Dockerfile.frontend
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - frontend-net
+
+volumes:
+  mongo-data:
+
+networks:
+  backend-net:
+    driver: bridge
+  frontend-net:
+    driver: bridge
+~~~
+
+| Eintrag | Bedeutung |
+| --- | --- |
+| image | Fertiges MongoDB-Image aus der Registry verwenden |
+| build.context: .. | Übergeordneten Projektordner als Build-Kontext verwenden, da die Dockerfiles aus app/ kopieren |
+| dockerfile | Pfad zum vorhandenen Dockerfile relativ zum Build-Kontext |
+| depends_on | Startreihenfolge der Services festlegen, aber nicht deren Betriebsbereitschaft garantieren |
+| ports | Nur den Frontend-Port an die Loopback-Adresse des Hosts binden |
+| networks | Services gezielt mit Docker-Netzwerken verbinden |
+| volumes | Named Volume für Daten ausserhalb des Container-Dateisystems |
+| driver: bridge | Eigenes virtuelles Netzwerk auf dem Docker-Host |
+
+Die Service-Namen mongo und backend stimmen mit der bestehenden Datenbank- und Vite-Konfiguration überein. Eine Änderung der Anwendung ist nicht notwendig. Laut Beispiel-README versucht das Backend die Datenbankverbindung bei einem Fehler erneut aufzubauen.
+
+### Netzwerktrennung und Sicherheit
+
+~~~mermaid
+flowchart LR
+    F["frontend"] --- N1["frontend-net"]
+    N1 --- A["backend"]
+    A --- N2["backend-net"]
+    N2 --- M["mongo"]
+~~~
+
+| Verbindung | Erwartetes Ergebnis |
+| --- | --- |
+| Frontend → Backend | Möglich über frontend-net |
+| Backend → MongoDB | Möglich über backend-net |
+| Frontend → MongoDB | Keine direkte Verbindung über ein gemeinsames Docker-Netzwerk |
+| Host-Browser → Frontend | Möglich über 127.0.0.1:3000 |
+| Host → Backend / MongoDB | Keine direkt veröffentlichten Host-Ports |
+
+Die beiden Container dürfen intern denselben Port 3000 nutzen, da sie jeweils eine eigene Netzwerkumgebung besitzen. Nur das Frontend veröffentlicht einen Port am Host. Durch die Bindung an 127.0.0.1 ist der veröffentlichte Port für lokale Zugriffe vorgesehen.
+
+Die Netzwerktrennung reduziert unnötige direkte Verbindungen, ersetzt aber keine Authentifizierung, Autorisierung oder TLS. Laut Original-README verwendet die Anwendung Entwicklungsserver und besitzt keine Authentifizierung. Sie ist für lokale Lernzwecke, nicht für einen öffentlich erreichbaren Produktivbetrieb gedacht.
+
+### Praktische Startbefehle in PowerShell
+
+Voraussetzung: Rancher Desktop läuft mit Moby, Docker Compose ist verfügbar und Host-Port 3000 ist frei. Node.js und MongoDB müssen nicht separat auf Windows installiert werden.
+
+Im Hauptordner M210:
+
+~~~powershell
+Push-Location fullstack-uebung/docker-compose
+docker compose version
+docker compose config
+docker compose up -d --build
+docker compose ps
+Start-Process "http://localhost:3000"
+~~~
+
+Docker baut die beiden Anwendungsimages, bezieht das MongoDB-Image und erstellt die beiden Netzwerke sowie das Named Volume. Alternativ kann bei verfügbarer älterer CLI docker-compose up -d --build verwendet werden.
+
+### Funktionsprüfung
+
+- Im Browser eine Aufgabe wie M210 Full-Stack testen hinzufügen.
+- Browser aktualisieren: Die Aufgabe sollte weiterhin angezeigt werden.
+- Mit docker compose ps prüfen, ob alle drei Services laufen.
+- Bei Fehlern docker compose logs backend, docker compose logs frontend oder docker compose logs mongo verwenden.
+
+Optional kann die API über den veröffentlichten Frontend-Port abgefragt werden:
+
+~~~powershell
+Invoke-RestMethod "http://localhost:3000/api"
+~~~
+
+### Netzwerktests
+
+~~~powershell
+docker compose exec backend getent hosts mongo
+docker compose exec frontend getent hosts backend
+docker compose exec frontend getent hosts mongo
+docker network ls
+~~~
+
+Bei den ersten beiden DNS-Abfragen wird eine IP-Adresse erwartet. Die dritte sollte keine IP-Adresse liefern, weil das Frontend nicht mit backend-net verbunden ist. Die DNS-Abfragen prüfen die Namensauflösung; die Todo-Funktionsprüfung testet zusätzlich den tatsächlichen Datenfluss.
+
+### Persistenztest
+
+1. Eine Todo-Aufgabe im Browser anlegen.
+2. Alle Container und Projektnetzwerke entfernen:
+
+~~~powershell
+docker compose down
+~~~
+
+3. Die Umgebung erneut starten:
+
+~~~powershell
+docker compose up -d
+docker compose ps
+Start-Process "http://localhost:3000"
+docker volume ls
+~~~
+
+4. Prüfen, ob die Aufgabe weiterhin vorhanden ist.
+
+Das Named Volume mongo-data wird unter /data/db eingebunden. Bei einem normalen down bleibt das Volume erhalten, auch wenn der Datenbankcontainer entfernt wird. Docker ergänzt den Volume-Namen standardmässig um den Compose-Projektnamen.
+
+**Achtung:** docker compose down -v würde auch das Datenbank-Volume entfernen und die gespeicherten Aufgaben löschen. Zum normalen Abschluss genügt:
+
+~~~powershell
+docker compose down
+Pop-Location
+~~~
+
+### Versionshinweis und Fehlerbehebung
+
+Der Auftrag verlangt mongo:8.3.9. Diese Version steht unverändert in der eingereichten Compose-Datei. Die mitgelieferte Original-README empfiehlt inzwischen mongo:8.3.17 und weist auf eine mögliche Kernel-Inkompatibilität älterer 8.3-Versionen hin. Sollte MongoDB unmittelbar nach dem Start ausfallen, zuerst die Logs prüfen und eine Versionsänderung mit der Kursleitung absprechen. Es wurde keine automatische Versionsänderung vorgenommen.
+
+| Problem | Prüfung / Lösung |
+| --- | --- |
+| Port 3000 bereits belegt | docker ps; den eigenen belegenden Container stoppen oder nach Absprache Host-Port anpassen |
+| Seite lädt, aber keine Todos | Backend-Logs und MongoDB-Verbindung prüfen |
+| MongoDB beendet sich | docker compose logs mongo; Versionshinweis beachten |
+| Änderungen am Code erscheinen nicht | docker compose up -d --build |
+| Aufgaben verschwinden | Prüfen, ob dasselbe Compose-Projekt und Named Volume verwendet werden; down -v vermeiden |
+
+### Ergebnis und Lerngewinn
+
+Die Compose-Datei, beide Dockerfiles, der Frontend- und Backend-Quellcode sowie die Lizenz sind im M210-Repository vorhanden. Die Konfiguration entspricht den Anforderungen bezüglich Service-Namen, Build-Pfaden, Port-Mapping, Netzwerktrennung und Persistenz. Der Git-Push wurde überprüft.
+
+Die tatsächlichen Containerzustände, Todo-Ausgabe, Netzwerktests und Persistenz nach einem Neustart wurden nicht erneut lokal geprüft. Die beschriebenen Testergebnisse sind erwartete Ergebnisse, keine erfundenen Messwerte.
+
+**Merksatz:** Docker Compose verbindet mehrere Anwendungsschichten über eine deklarative Konfiguration. Dedizierte Netzwerke begrenzen direkte Verbindungen, und Named Volumes entkoppeln Daten vom Lebenszyklus einzelner Container.
+
+## 23. Persönliche Lernreflexion
 
 ### Was habe ich gelernt?
 
@@ -781,6 +991,7 @@ Pop-Location
 - Einen automatisierten Docker-Build in einer CI/CD-Pipeline erklären.
 - Horizontale Skalierung und Deployment-Strategien unterscheiden.
 - Eine Multi-Container-Anwendung mit Flask und Redis sowie eine statische Website mit Docker Compose konfigurieren.
+- Ein Full-Stack-System aus React, Express und MongoDB mit zwei dedizierten Netzwerken und persistentem Datenbank-Volume orchestrieren.
 
 ### Herausforderungen
 
@@ -797,7 +1008,7 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 
 **Fazit:** Die Aufgaben zeigen den Zusammenhang zwischen Cloud Computing, Versionsverwaltung und Containerisierung. Besonders wichtig für DevOps sind nachvollziehbare Änderungen, reproduzierbare Images, sichere Abhängigkeiten und eine klare Trennung zwischen Anwendungscode und Laufzeitdaten.
 
-## 23. Nachweise und offene Punkte
+## 24. Nachweise und offene Punkte
 
 | Nachweis | Status |
 | --- | --- |
@@ -812,6 +1023,8 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 | Docker Compose: Flask und Redis | Konfiguration und Quellcode auf GitHub geprüft |
 | Docker Compose: HTML-Website | Compose-Datei auf GitHub geprüft |
 | Redis-Persistenz, Browser- und Watch-Tests | Erwartete Ergebnisse dokumentiert; lokal nicht erneut geprüft |
+| Auftrag 4.3 Full-Stack | Compose-Datei, Quellcode und Git-Push geprüft |
+| Full-Stack-Netzwerk- und Persistenztests | Erwartete Ergebnisse dokumentiert; lokal nicht erneut geprüft |
 
 Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Scout-Ergebnisse ergänzt werden. Keine Passwörter oder Tokens in Screenshots aufnehmen.
 
@@ -830,3 +1043,7 @@ Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Sco
 - [Docker Compose – Dokumentation](https://docs.docker.com/compose/)
 - [Kubernetes – Konzepte](https://kubernetes.io/docs/concepts/)
 - [Redis – Dokumentation](https://redis.io/docs/latest/)
+
+- [Originalprojekt docker-compose-sample](https://github.com/modul-i-ch-109/docker-compose-sample)
+- [Docker Compose – Networking](https://docs.docker.com/compose/how-tos/networking/)
+- [Docker Volumes](https://docs.docker.com/engine/storage/volumes/)
