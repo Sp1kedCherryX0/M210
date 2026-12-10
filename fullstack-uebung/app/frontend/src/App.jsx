@@ -1,55 +1,126 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import axios from "axios";
 import "./App.scss";
 import AddTodo from "./components/AddTodo";
 import TodoList from "./components/TodoList";
 
-export default class App extends React.Component {
-  constructor(props) {
-    super(props);
+export default function App() {
+  const [todos, setTodos] = useState([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-    this.state = {
-      todos: [],
-    };
+  async function loadTodos() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await axios.get("/api");
+      setTodos(response.data.data);
+    } catch {
+      setError("Could not load your tasks. Check the connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
-  componentDidMount() {
-    axios
-      .get("/api")
-      .then((response) => {
-        this.setState({
-          todos: response.data.data,
-        });
-      })
-      .catch((e) => console.log("Error : ", e));
+  useEffect(() => { loadTodos(); }, []);
+
+  async function handleAddTodo(value) {
+    setSaving(true);
+    setError("");
+    try {
+      await axios.post("/api/todos", { text: value });
+      setTodos((current) => [...current, { text: value }]);
+      setQuery("");
+      return true;
+    } catch {
+      setError("Your task could not be saved. Please try again.");
+      return false;
+    } finally {
+      setSaving(false);
+    }
   }
 
-  handleAddTodo = (value) => {
-    axios
-      .post("/api/todos", { text: value })
-      .then(() => {
-        this.setState({
-          todos: [...this.state.todos, { text: value }],
-        });
-      })
-      .catch((e) => console.log("Error : ", e));
-  };
+  const visible = todos.filter((todo) =>
+    String(todo.text).toLowerCase().includes(query.trim().toLowerCase())
+  );
+  const date = new Intl.DateTimeFormat("en-GB", {
+    weekday: "long", day: "numeric", month: "long"
+  }).format(new Date());
 
-  render() {
-    return (
-      <div className="App container">
-        <div className="container-fluid">
-          <div className="row">
-            <div className="col-xs-12 col-sm-8 col-md-8 offset-md-2">
-              <h1>Todos</h1>
-              <div className="todo-app">
-                <AddTodo handleAddTodo={this.handleAddTodo} />
-                <TodoList todos={this.state.todos} />
-              </div>
-            </div>
+  return (
+    <div className="todo-studio">
+      <div className="studio-shell">
+        <header className="studio-nav">
+          <div className="studio-brand">
+            <span className="studio-logo" aria-hidden="true"><i /><i /><i /><i /></span>
+            <span>form<span className="brand-dot">.</span> <small>task studio</small></span>
           </div>
-        </div>
+          <span className="studio-edition">M210 <span /> WORKSPACE</span>
+        </header>
+
+        <main>
+          <section className="studio-hero" aria-labelledby="studio-title">
+            <div className="hero-copy">
+              <p className="studio-eyebrow"><span /> PERSONAL WORKSPACE / 01</p>
+              <h1 id="studio-title">Make space.<br /><span>Get things done.</span></h1>
+              <p>A little clarity goes a long way. Organise your thoughts, one task at a time.</p>
+              <div className="hero-date"><span aria-hidden="true">✳</span> {date}</div>
+            </div>
+            <div className="hero-art" aria-hidden="true">
+              <div className="art-stripe" /><div className="art-dots" />
+              <div className="art-ring" /><div className="art-orbit" />
+              <div className="art-disc" /><div className="art-square" />
+              <div className="art-label"><span>01 / FOCUS</span><strong>Less noise.<br />More clarity.</strong></div>
+              <div className="art-caption">A SMALL STEP IS STILL A STEP.</div>
+            </div>
+          </section>
+
+          <div className="studio-board">
+            <aside className="studio-sidebar">
+              <section className="studio-count" aria-label="Task count">
+                <p className="studio-kicker">YOUR COLLECTION</p>
+                <div className="count-number">{String(todos.length).padStart(2, "0")}</div>
+                <p>{todos.length === 1 ? "Task in your list" : "Tasks in your list"}</p>
+                <div className="count-decoration" aria-hidden="true"><i /><i /><i /></div>
+              </section>
+              <section className="studio-note">
+                <span className="note-mark" aria-hidden="true">✳</span>
+                <p>Small actions.<br />Steady progress.</p>
+                <small>Start with one thing.</small>
+              </section>
+            </aside>
+
+            <section className="studio-tasks" aria-labelledby="tasks-title">
+              <div className="tasks-heading">
+                <div><p className="studio-kicker">01 / THE LIST</p><h2 id="tasks-title">Todos</h2></div>
+                <button className="studio-refresh" type="button" onClick={loadTodos}
+                  disabled={loading || saving} aria-label="Refresh tasks" title="Refresh tasks">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6M20 5v6h-6" /></svg>
+                  <span>Refresh</span>
+                </button>
+              </div>
+              <AddTodo handleAddTodo={handleAddTodo} saving={saving} disabled={loading} />
+              {error && <div className="studio-error" role="alert">{error}</div>}
+              <div className="tasks-toolbar">
+                <span className="list-label">{query.trim() ? `${visible.length} of ${todos.length} tasks` : `${todos.length} ${todos.length === 1 ? "task" : "tasks"}`}</span>
+                <label className="studio-search">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg>
+                  <input type="search" placeholder="Find a task" aria-label="Find a task" value={query}
+                    onChange={(e) => setQuery(e.target.value)} />
+                </label>
+              </div>
+              {loading ? <p className="studio-loading" role="status">Loading your tasks…</p> :
+                <TodoList todos={visible} searching={Boolean(query.trim())} />}
+            </section>
+          </div>
+        </main>
+        <footer className="studio-footer">
+          <span>FORM. / A LITTLE MORE ORGANISED.</span>
+          <span>REACT <i /> EXPRESS <i /> MONGODB</span>
+        </footer>
       </div>
-    );
-  }
+    </div>
+  );
 }
