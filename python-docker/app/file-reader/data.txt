@@ -1,1 +1,1 @@
-Das ist mein erster Datei-Inhalt.
+Bind-Mount funktioniert!
