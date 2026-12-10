@@ -141,3 +141,21 @@
 @media (prefers-reduced-motion: reduce) {
   .todo-studio *, .todo-studio *::before, .todo-studio *::after { transition: none !important; animation: none !important; }
 }
+
+/* Persistent completion controls */
+.studio-task-check { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; position: relative; cursor: pointer; }
+.studio-task-check input { position: absolute; width: 34px; height: 34px; left: 0; top: 50%; transform: translateY(-50%); margin: 0; opacity: 0; cursor: pointer; }
+.studio-checkmark { display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; border: 1.5px solid #9aaa90; border-radius: 10px; background: #fff; color: #fff; transition: background .2s, border-color .2s; }
+.studio-checkmark svg { width: 21px; height: 21px; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.studio-task-check input:checked + .studio-checkmark { background: var(--forest); border-color: var(--forest); }
+.studio-task-check input:checked + .studio-checkmark svg { opacity: 1; }
+.studio-task-check input:focus-visible + .studio-checkmark { outline: 3px solid #789467; outline-offset: 3px; }
+.studio-task-check input:disabled + .studio-checkmark { opacity: .65; }
+.studio-task-row.is-completed { background: #eaf0e5; border-color: #c9d5bf; }
+.studio-task-row.is-completed .task-text { text-decoration: line-through; color: var(--muted); }
+.studio-task-row.is-completed .task-tag { color: var(--forest); }
+.studio-progress-label { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 650; color: #e1ead8; margin-top: 18px; }
+.studio-progress { display: block; width: 100%; height: 7px; border: 0; border-radius: 8px; overflow: hidden; margin-top: 7px; background: #ffffff29; color: #dce8cf; appearance: none; }
+.studio-progress::-webkit-progress-bar { background: #ffffff29; border-radius: 8px; }
+.studio-progress::-webkit-progress-value { background: #dce8cf; border-radius: 8px; }
+.studio-progress::-moz-progress-bar { background: #dce8cf; border-radius: 8px; }
