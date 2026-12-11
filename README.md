@@ -361,6 +361,151 @@ Der anfängliche Registry-Push scheiterte mit HTTP 500 beim Manifest-Zugriff. De
 
 Die ausführlichen Befehle, Probe, Rollout, Self-Healing und Fehlerbehebung stehen in [Kapitel 25 der Lerndokumentation](LERNDOKU.md#25-auftrag-64--appuio-tech-labs-11122026). Lab 09 (Database) und Lab 10 (Persistent Storage) sind freiwillig und wurden nicht als abgeschlossen erfasst.
 
+## 9. Auftrag 7.1: Quotes App auf APPUiO
+
+Am 11.12.2026 wurde die Quotes App im bestehenden APPUiO-Kursprojekt deployt. Die drei Original-Repositories liegen lokal unter quotes-uebung ausserhalb des M210-Repositories. Die Lernanwendung besteht aus React, einer Python-API und MariaDB mit persistentem Speicher. Beide öffentlichen Routen verwenden Edge-TLS und HTTP-Redirect.
+
+~~~mermaid
+flowchart LR
+    B["Browser / React im Browser"] -->|"HTTPS"| WR["Route quotesweb"]
+    WR --> WS["Service :3000"]
+    WS --> W["React-Frontend"]
+    B -->|"HTTPS /quotes/random"| QR["Route quotes"]
+    QR --> QS["Service :10000"]
+    QS --> Q1["Python Pod 1"]
+    QS --> Q2["Python Pod 2"]
+    QS --> Q3["Python Pod 3"]
+    Q1 --> MS["MySQL Service :3306"]
+    Q2 --> MS
+    Q3 --> MS
+    MS --> M["MariaDB Pod"]
+    M --> V[("PVC mysqlvolume · 5 GiB")]
+    C["ConfigMap quotes-config"] -.-> Q1
+    C -.-> Q2
+    C -.-> Q3
+    K["Secret mysqlpassword"] -.-> M
+~~~
+
+### Start und Deployment (PowerShell)
+
+Bei einer Wiederholung zuerst vorhandene Ressourcen prüfen; git clone, oc create und die SQL-Initialisierung sind für eine neue Installation gedacht. Keine bestehenden Daten löschen.
+
+~~~powershell
+oc project 264831-smekonor1
+oc whoami
+cd $HOME
+New-Item -ItemType Directory -Path quotes-uebung -Force | Out-Null
+cd quotes-uebung
+git clone https://github.com/redhat-developer-demos/qotd-python.git
+git clone https://github.com/redhat-developer-demos/quotesweb.git
+git clone https://github.com/redhat-developer-demos/quotemysql.git
+~~~
+
+~~~powershell
+cd "$HOME\quotes-uebung\qotd-python\k8s"
+oc apply -f quotes-deployment.yaml
+oc apply -f service.yaml
+oc create route edge quotes --service=quotes --port=10000-tcp --insecure-policy=Redirect
+oc rollout status deployment/quotes
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+~~~
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotesweb\k8s"
+oc apply -f quotesweb-deployment.yaml
+oc apply -f quotesweb-service.yaml
+oc create route edge quotesweb --service=quotesweb --port=3000-tcp --insecure-policy=Redirect
+oc rollout status deployment/quotesweb
+$webHost = oc get route quotesweb -o jsonpath='{.spec.host}'
+Start-Process "https://$webHost/"
+"https://$quotesHost/quotes/random" | Set-Clipboard
+~~~
+
+Im Frontend die kopierte Backend-URL einfügen und Start drücken. Der Endpunkt /quotes/random liefert ein einzelnes Objekt, /quotes dagegen eine Liste.
+
+~~~powershell
+oc scale deployment/quotes --replicas=3
+oc get pods -l app=quotes
+~~~
+
+### Datenbank, Import und Version 2
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotemysql"
+oc apply -f mysqlvolume.yaml
+oc apply -f mysql-secret.yaml
+oc apply -f mysql-deployment.yaml
+oc apply -f mysql-service.yaml
+oc rollout status deployment/mysql
+oc get pvc
+oc get secret mysqlpassword
+$dbPod = oc get pods -l app=mysql -o jsonpath='{.items[0].metadata.name}'
+oc cp ./create_database.sh "${dbPod}:/tmp/create_database.sh"
+oc cp ./create_database_quotesdb.sql "${dbPod}:/tmp/create_database_quotesdb.sql"
+oc cp ./create_tables.sh "${dbPod}:/tmp/create_tables.sh"
+oc cp ./create_table_quotes.sql "${dbPod}:/tmp/create_table_quotes.sql"
+oc exec deployment/mysql -- bash /tmp/create_database.sh
+oc exec deployment/mysql -- bash /tmp/create_tables.sh
+~~~
+
+Die Originalvorlage nutzt ein öffentlich bekanntes Demo-Passwort im Secret; ausschliesslich für die Kursumgebung verwenden, keine echten Zugangsdaten oder Secret-Dateien ins M210-Repository aufnehmen. Für diese Übung sind 5 GiB Speicher vorgesehen.
+
+Der ursprüngliche Import blieb ohne Datensätze; der folgende PowerShell-Import war erfolgreich. Nur einmal in eine leere Tabelle importieren (bei erneutem Import können Primärschlüssel-Konflikte entstehen).
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotemysql"
+$rows = Import-Csv ./quotes.csv -Delimiter '|' -Header id,quotation,author
+$sql = foreach ($row in $rows) {
+    $q = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($row.quotation))
+    $a = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($row.author))
+    "INSERT INTO quotesdb.quotes (Id, quotation, author) VALUES ($([int]$row.id), 0x$q, 0x$a);"
+}
+$sql | oc exec -i deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" quotesdb'
+oc exec deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM quotesdb.quotes;"'
+~~~
+
+~~~powershell
+oc create configmap quotes-config --from-literal=DB_SERVICE_NAME=mysql
+oc set env deployment/quotes --from=configmap/quotes-config
+oc get configmap quotes-config
+oc set image deployment/quotes quotes=quay.io/donschenck/quotes:v2
+oc rollout status deployment/quotes
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+~~~
+
+Die ConfigMap wurde eingebunden; ob das ältere V2-Image DB_SERVICE_NAME tatsächlich auswertet, wurde nicht separat geprüft. Der Datenbankzugriff von V2 ist dagegen durch die API-Antworten mit importierten Zitaten belegt.
+
+### Persistenz und TLS
+
+~~~powershell
+$dbPod = oc get pods -l app=mysql -o jsonpath='{.items[0].metadata.name}'
+oc delete pod $dbPod
+oc get pods -w
+# Ctrl+C, sobald der neue MySQL-Pod bereit ist.
+oc exec deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM quotesdb.quotes;"'
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+oc get route quotes quotesweb -o custom-columns=NAME:.metadata.name,TLS:.spec.tls.termination,REDIRECT:.spec.tls.insecureEdgeTerminationPolicy
+~~~
+
+| Test | Bestätigtes Ergebnis |
+| --- | --- |
+| Backend V1 | JSON-Liste mit Zitaten über die HTTPS-Route |
+| Frontend | React-Oberfläche zeigt ein zufälliges Zitat aus V2 |
+| ConfigMap | quotes-config erstellt, DATA 1, Deployment aktualisiert |
+| Backend V2 | Rollout abgeschlossen; 3 Pods READY 1/1, Running, 0 Restarts |
+| Datenbank | MariaDB READY 1/1, Running; Service mysql auf Port 3306 |
+| Speicher | mysqlvolume Bound, 5 GiB, ReadWriteOnce |
+| SQL-Import | COUNT(*) stieg von 0 auf 16 |
+| Self-Healing | Alter Datenbank-Pod gelöscht, neuer Pod READY 1/1, Running, 0 Restarts |
+| Persistenz | 16 Zitate vor und nach dem Pod-Austausch |
+| API nach Pod-Austausch | Zufälliges Zitat erfolgreich zurückgegeben |
+| TLS | quotes und quotesweb: edge, Redirect |
+
+**Fehlerbehebung:** Der HTTP-500-Fehler von V2 entstand durch die leere Tabelle (ValueError: empty range for randrange()). Ein erster alternativer Import scheiterte am PowerShell-Parser. Der Import-Csv/SQL-INSERT-Ansatz löste das Problem ohne Neustart oder Datenbanklöschung. Weitere Details und die TLS-YAML stehen in [Kapitel 26 der Lerndokumentation](LERNDOKU.md#26-auftrag-71--quotes-app-auf-appuio-11122026).
+
 ## Images über GHCR veröffentlichen
 
 Beispiel mit dem zuvor lokal gebauten Image mein-webserver (im persönlichen GitHub-Konto den eigenen Benutzernamen verwenden):
@@ -381,7 +526,7 @@ Für einen Push ist beim persönlichen PAT (classic) die Berechtigung write:pack
 
 ## Weitere Lernaufgaben
 
-Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, 12-Factor-App, OpenShift, APPUiO Tech Labs, Architekturdiagramme und Fehlerbehebung.
+Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, 12-Factor-App, OpenShift, APPUiO Tech Labs, Quotes App, Architekturdiagramme und Fehlerbehebung.
 
 Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver Workflow eingerichtet. Die FTP-Collage und tatsächliche Scout-Scanwerte sind nicht im Repository dokumentiert bzw. vorhanden. Die lokalen Laufzeittests und GHCR-Packages wurden nicht erneut überprüft.
 
@@ -400,3 +545,8 @@ Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver 
 
 - [APPUiO Tech Labs](https://github.com/appuio/techlab/tree/lab-4/labs)
 - [APPUiO integrierte Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html)
+
+- [Red Hat – Learn Kubernetes using Developer Sandbox](https://developers.redhat.com/developer-sandbox/activities/learn-kubernetes-using-red-hat-developer-sandbox-openshift)
+- [Quotes Backend](https://github.com/redhat-developer-demos/qotd-python)
+- [Quotes Frontend](https://github.com/redhat-developer-demos/quotesweb)
+- [Quotes Datenbank und CSV](https://github.com/redhat-developer-demos/quotemysql)
