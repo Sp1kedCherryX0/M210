@@ -103,11 +103,11 @@ oc get deployment web-app
 
 | Experiment | Erwartung (Vorhersage) | Tatsächliche Beobachtung | Faktor |
 | --- | --- | --- | --- |
-| A | Drei Pods, Service verteilt Anfragen; Compose kollidiert am Host-Port | Noch selbst testen | VIII |
-| B | Ersatz-Pod entsteht; /tmp/notiz.txt fehlt | Noch selbst testen | VI, IX |
-| C | Nginx-Logs über stdout/stderr sichtbar | Noch selbst testen | XI |
-| D | Fehler beim Image-Pull; gesunde alte Pods können weiter bedienen; Rollback stellt v1 wieder her | Noch selbst testen | V, IX |
-| E | YAML setzt Replicas wieder auf 1 | Noch selbst testen | VIII |
+| A | Drei Pods, Service verteilt Anfragen; Compose kollidiert am Host-Port | Drei Pods mit READY 1/1, Running und 0 Restarts im Screenshot bestätigt; genaue Compose-Fehlermeldung und Verteilung der neun Requests nicht vorliegend | VIII |
+| B | Ersatz-Pod entsteht; /tmp/notiz.txt fehlt | Datei mit Inhalt hallo erstellt, ursprünglicher Pod gelöscht, neuer Pod mit AGE 3s und READY 1/1 sichtbar. Abschliessender Test laut Rückmeldung durchgeführt; konkrete cat-Ausgabe nicht vorliegend. | VI, IX |
+| C | Nginx-Logs über stdout/stderr sichtbar | Experiment laut Rückmeldung abgeschlossen; konkrete Log-Ausgaben nicht vorliegend. | XI |
+| D | Fehler beim Image-Pull; gesunde alte Pods können weiter bedienen; Rollback stellt v1 wieder her | Experiment laut Rückmeldung abgeschlossen; genauer Pod-Status, Erreichbarkeit während des fehlerhaften Releases und Rollback-Ausgabe nicht vorliegend. | V, IX |
+| E | YAML setzt Replicas wieder auf 1 | Experiment laut Rückmeldung abgeschlossen; abschliessende Replica-Anzahl nicht separat belegt. | VIII |
 
 ## Vergleich
 
@@ -142,6 +142,16 @@ oc get deployment web-app
 
 CI/CD automatisiert Build, Push und Deployment, reduziert manuelle Fehler und unterstützt insbesondere Faktor V. Bei einem neuen Tag v2 muss die Image-Referenz im Deployment aktualisiert werden (oc set image oder YAML ändern und apply); ein rollout restart alleine zieht weiterhin den konfigurierten Tag.
 
-**Status:** Dateien vorbereitet, tatsächlicher Build, GHCR-Push, OpenShift-Deployment und Experimente noch vom Lernenden auszuführen. Vorhersagen sind keine gemessenen Ergebnisse.
+## Ergebnis und Fehlerbehebung (11.12.2026)
+
+- Docker-Build mit nginx-unprivileged erfolgreich (Terminalausgabe 7/7 FINISHED), Testcontainer gestartet und danach entfernt.
+- Der anfängliche Build-Fehler entstand durch den fehlenden Build-Kontext (Punkt am Ende des Befehls). Ein zweiter Löschversuch meldete erwartungsgemäss No such container.
+- GHCR-Login nach erneuter Authentifizierung erfolgreich. Beim ersten Push wurden Layer übertragen, aber die Registry lehnte den Abschluss ab. Als Lösungsversuch wurde docker push --platform linux/amd64 empfohlen. Anschliessend meldete der Lernende eine JSON-Ausgabe von docker manifest inspect und den erfolgreichen Zugriff auf die OpenShift-Webseite. Die genaue Ursache der ursprünglichen Push-Ablehnung ist nicht bewiesen.
+- OpenShift-Deployment und HTTPS-Zugriff laut Rückmeldung erfolgreich. Docker Compose einschliesslich Skalierungsversuch laut Rückmeldung erledigt.
+- ConfigMap: Eine versehentliche Änderung der apiVersion auf v2 führte zu einem Mapping-Fehler. Korrekt ist v1; nur der HTML-Inhalt unter data wird geändert. Nach der Korrektur bestätigte das Terminal configmap/web-app-config configured. Die Warnung zum CPU/RAM-Fair-Use-Verhältnis war kein Abbruch. ConfigMap-Experiment inklusive Rollout laut Rückmeldung abgeschlossen.
+- Drei Pods und automatischer Pod-Ersatz sind durch Terminal-Screenshots belegt. Beim ersten Test des neuen Pods war die Variable newPod leer; der direkte Aufruf mit dem Namen des Ersatz-Pods wurde als Korrektur verwendet.
+- Experimente A–E wurden laut abschliessender Rückmeldung vollständig durchgeführt. Nicht vorliegende Detailausgaben wurden nicht als Messwerte erfunden.
+
+**Status:** Praktischer Auftrag laut Rückmeldung abgeschlossen. Die Konfigurationen und Dokumentation sind versioniert; lokale Änderungen an deployment.yml und configmap.yml müssen bei Bedarf noch gezielt gepusht werden. Keine Zugangsdaten committen. Die genauen Ausgaben der nicht einzeln belegten Tests können als Screenshots ergänzt werden.
 
 Quellen: Kursauftrag 6.3, https://12factor.net/, https://kubernetes.io/docs/concepts/configuration/configmap/, https://github.com/nginx/docker-nginx-unprivileged.
