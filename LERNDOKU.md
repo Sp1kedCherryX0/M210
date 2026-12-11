@@ -1,7 +1,7 @@
 # Lerndokumentation – M210 Cloud Computing
 
-**Lerntage:** 09.12.2026 und 10.12.2026  
-**Repository-Dokumentation:** 10.12.2026
+**Lerntage:** 09.12.2026 bis 11.12.2026  
+**Repository-Dokumentation:** 11.12.2026
 
 **Themen:** Cloud Computing, Git, FTP, Virtualisierung, Docker, Nginx, Python, Container-Sicherheit, Datenhaltung, CI/CD, Container-Orchestrierung und Docker Compose.
 
@@ -1287,7 +1287,295 @@ oc scale dc/example-spring-boot --replicas=0
 
 Quellen: [Lab 04](https://github.com/appuio/techlab/blob/lab-4/labs/04_deploy_dockerimage.md), [Lab 05](https://github.com/appuio/techlab/blob/lab-4/labs/05_create_route.md), [Lab 06](https://github.com/appuio/techlab/blob/lab-4/labs/06_scale.md), [APPUiO Container Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html).
 
-## 26. Persönliche Lernreflexion
+## 26. Auftrag 7.1 – Quotes App auf APPUiO (11.12.2026)
+
+### 26.1 Ziel und Vorbereitung
+
+Für diesen Auftrag wurde Option B (bestehendes APPUiO-Kursprojekt) gewählt. Ziel ist es, eine Anwendung mit mehreren Komponenten, Deployments, Services, Routen, ConfigMaps, Secrets und persistentem Speicher zu betreiben. Die ursprüngliche Python-API liefert fest hinterlegte Zitate (V1). V2 verwendet die MariaDB-Datenbank. Die Original-Repositories wurden separat im Benutzerverzeichnis geklont, nicht in M210 kopiert. Die früheren Anwendungen aus 6.3 und 6.4 blieben bestehen.
+
+~~~powershell
+oc project 264831-smekonor1
+oc whoami
+cd $HOME
+New-Item -ItemType Directory -Path quotes-uebung -Force | Out-Null
+cd quotes-uebung
+git clone https://github.com/redhat-developer-demos/qotd-python.git
+git clone https://github.com/redhat-developer-demos/quotesweb.git
+git clone https://github.com/redhat-developer-demos/quotemysql.git
+~~~
+
+Die Web Console unter Developer → Topology zeigt die Workloads und ihren Zustand. Der OpenShift-Login und die Projektauswahl waren bereits erfolgreich. Die Warnung zur zeitweise deaktivierten TemplateInstance-Erstellung verhinderte die verwendeten Deployments, Services und Routen nicht.
+
+### 26.2 Architektur und Ressourcen
+
+~~~mermaid
+flowchart LR
+    B["Browser / React im Browser"] -->|"HTTPS"| WR["Route quotesweb"]
+    WR --> WS["Service :3000"]
+    WS --> W["React-Frontend"]
+    B -->|"HTTPS /quotes/random"| QR["Route quotes"]
+    QR --> QS["Service :10000"]
+    QS --> Q1["Python Pod 1"]
+    QS --> Q2["Python Pod 2"]
+    QS --> Q3["Python Pod 3"]
+    Q1 --> MS["MySQL Service :3306"]
+    Q2 --> MS
+    Q3 --> MS
+    MS --> M["MariaDB Pod"]
+    M --> V[("PVC mysqlvolume · 5 GiB")]
+    C["ConfigMap quotes-config"] -.-> Q1
+    C -.-> Q2
+    C -.-> Q3
+    K["Secret mysqlpassword"] -.-> M
+~~~
+
+| Ressource | Funktion |
+| --- | --- |
+| Deployment quotes | Python-API, zunächst V1, danach V2, am Ende drei Instanzen |
+| Service quotes | Interner stabiler Zugang auf Port 10000 |
+| Deployment quotesweb | React-Frontend, eine Instanz |
+| Service quotesweb | Interner Zugang auf Port 3000 |
+| Routes quotes / quotesweb | HTTPS-Zugriff von aussen, Edge-TLS und Redirect |
+| Deployment mysql | MariaDB, eine Instanz |
+| Service mysql | Datenbankzugriff innerhalb des Clusters auf Port 3306 |
+| ConfigMap quotes-config | DB_SERVICE_NAME=mysql als Umgebungsvariable des Backends |
+| Secret mysqlpassword | MYSQL_ROOT_PASSWORD via secretKeyRef für MariaDB |
+| PVC mysqlvolume | 5 GiB persistenter Datenbankspeicher, ReadWriteOnce, Mount /var/lib/mysql |
+
+Der Browser lädt die React-Oberfläche und ruft danach direkt die öffentliche API-Route auf. Der React-Container ist deshalb nicht selbst der API-Proxy. Die Datenbank besitzt keine öffentliche Route. Die ConfigMap ist als Umgebungsvariable eingebunden; die tatsächliche Verwendung durch den unveränderten V2-Code wurde nicht unabhängig nachgewiesen.
+
+### 26.3 Backend V1 und Frontend deployen
+
+~~~powershell
+cd "$HOME\quotes-uebung\qotd-python\k8s"
+oc apply -f quotes-deployment.yaml
+oc apply -f service.yaml
+oc create route edge quotes --service=quotes --port=10000-tcp --insecure-policy=Redirect
+oc rollout status deployment/quotes
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+~~~
+
+Der Original-Deployment-Manifest verwendet quay.io/rhdevelopers/quotes:v1 und Container-Port 10000. Die erfolgreiche JSON-Ausgabe unter /quotes bestätigte, dass die API über HTTPS erreichbar war.
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotesweb\k8s"
+oc apply -f quotesweb-deployment.yaml
+oc apply -f quotesweb-service.yaml
+oc create route edge quotesweb --service=quotesweb --port=3000-tcp --insecure-policy=Redirect
+oc rollout status deployment/quotesweb
+$webHost = oc get route quotesweb -o jsonpath='{.spec.host}'
+Start-Process "https://$webHost/"
+"https://$quotesHost/quotes/random" | Set-Clipboard
+~~~
+
+Im React-Frontend die kopierte URL in das Textfeld einfügen und Start anklicken. Der geprüfte Frontend-Code erwartet ein einzelnes JSON-Objekt mit id, quotation, author und hostname und ruft den Endpunkt ungefähr alle zwei Sekunden erneut auf.
+
+| API-Endpunkt | Funktion |
+| --- | --- |
+| /quotes | Liste aller Zitate |
+| /quotes/random | Einzelnes zufälliges Zitat |
+
+**Fehlerbehebung:** Zuerst war im Frontend /quotes statt /quotes/random eingetragen. Die Liste passt nicht zu den erwarteten Eigenschaften des einzelnen Objekts. Nach Korrektur der URL ist kein erneuter Build nötig. Die Frontend-URL quotesweb ist nicht die Backend-URL quotes.
+
+### 26.4 Skalierung
+
+~~~powershell
+oc scale deployment/quotes --replicas=3
+oc get pods -l app=quotes
+oc get svc quotes
+~~~
+
+Das Deployment verwaltet über seinen ReplicaSet die drei gewünschten Pods. Der Service bietet einen gemeinsamen Netzwerkzugang. Der Hostname in den API-Antworten gibt an, welcher Pod geantwortet hat. In den Screenshots antworteten mindestens die Pods mit den Endungen vh5c9 und bjh8v; eine gleichmässige Verteilung über alle drei wurde nicht gemessen. Routen können Session-Affinität verwenden.
+
+### 26.5 MariaDB, Secret und PVC
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotemysql"
+oc apply -f mysqlvolume.yaml
+oc apply -f mysql-secret.yaml
+oc apply -f mysql-deployment.yaml
+oc apply -f mysql-service.yaml
+oc rollout status deployment/mysql
+oc get pvc
+oc get secret mysqlpassword
+$dbPod = oc get pods -l app=mysql -o jsonpath='{.items[0].metadata.name}'
+oc cp ./create_database.sh "${dbPod}:/tmp/create_database.sh"
+oc cp ./create_database_quotesdb.sql "${dbPod}:/tmp/create_database_quotesdb.sql"
+oc cp ./create_tables.sh "${dbPod}:/tmp/create_tables.sh"
+oc cp ./create_table_quotes.sql "${dbPod}:/tmp/create_table_quotes.sql"
+oc exec deployment/mysql -- bash /tmp/create_database.sh
+oc exec deployment/mysql -- bash /tmp/create_tables.sh
+~~~
+
+Die Vorlage bindet das Volume unter /var/lib/mysql ein und referenziert den Schlüssel password des Secrets mysqlpassword für MYSQL_ROOT_PASSWORD. Die Original-Shellskripte verwenden ein bekanntes Demo-Passwort. Es wird hier nicht wiedergegeben. Keine echten Zugangsdaten committen; diese alte Anwendung ist nur für die Lernumgebung vorgesehen. Das Vorlagen-Image mariadb ist nicht auf eine feste Version gepinnt. Das getestete Setup funktionierte, eine identische künftige Image-Version ist nicht garantiert.
+
+Die Datenbank quotesdb und Tabelle quotes existierten. Der Pod war Running, der Service ClusterIP mit Port 3306, der PVC Bound mit 5 GiB, ReadWriteOnce und StorageClass rbd-storagepool-cluster.
+
+Die ursprüngliche Importvariante mit der CSV und den mitgelieferten Skripten wurde versucht; die spätere Kontrolle zeigte aber 0 Zeilen. Der genaue Grund für den ersten fehlgeschlagenen Import ist nicht separat belegt. Das folgende Vorgehen dokumentiert die ursprüngliche Methode als Referenz, nicht als bestätigte Lösung:
+
+~~~powershell
+$dbPod = oc get pods -l app=mysql -o jsonpath='{.items[0].metadata.name}'
+oc cp ./quotes.csv "${dbPod}:/tmp/quotes.csv"
+oc cp ./populate_table_quotes_POWERSHELL.sql "${dbPod}:/tmp/populate_table_quotes_POWERSHELL.sql"
+oc cp ./populate_tables_POWERSHELL.sh "${dbPod}:/tmp/populate_tables_POWERSHELL.sh"
+oc exec deployment/mysql -- bash /tmp/populate_tables_POWERSHELL.sh
+~~~
+
+### 26.6 ConfigMap und Wechsel auf V2
+
+~~~powershell
+oc create configmap quotes-config --from-literal=DB_SERVICE_NAME=mysql
+oc set env deployment/quotes --from=configmap/quotes-config
+oc get configmap quotes-config
+oc set image deployment/quotes quotes=quay.io/donschenck/quotes:v2
+oc rollout status deployment/quotes
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+~~~
+
+Die ConfigMap wurde erstellt (DATA 1) und mit oc set env in das Deployment eingebunden. Der Wechsel auf quay.io/donschenck/quotes:v2 führte zu einem erfolgreichen Rollout mit drei Replicas. Im ersten API-Test trat trotzdem HTTP 500 auf. Ein erfolgreicher Rollout allein beweist nicht, dass alle Anwendungsfunktionen korrekt arbeiten.
+
+Diagnose:
+
+~~~powershell
+oc logs deployment/quotes --tail=60
+oc get pods -l app=mysql
+oc get svc mysql
+oc get pvc
+oc exec deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM quotesdb.quotes;"'
+~~~
+
+Der Traceback zeigte ValueError: empty range for randrange() (0, 0, 0). In der Funktion getRandom versuchte das Backend, aus einer Ergebnismenge mit 0 Zeilen eine zufällige Zeile zu wählen. COUNT(*) bestätigte den leeren Tabelleninhalt. Somit war nicht der Rollout das Problem, sondern die fehlende Datenbasis.
+
+### 26.7 Erfolgreicher SQL-Import mit PowerShell
+
+Ein erneuter LOAD DATA LOCAL INFILE-Befehl scheiterte zunächst an falsch verschachtelten Anführungszeichen im PowerShell-Parser. Der SQL-Befehl wurde nicht ausgeführt; die Anzahl blieb 0. Die erfolgreiche Alternative las die lokale Original-CSV mit Import-Csv, wandelte die Textspalten in UTF-8-Hexwerte um und übertrug einzelne INSERT-Anweisungen über die Standard-Eingabe direkt an den MariaDB-Client im Pod.
+
+~~~powershell
+cd "$HOME\quotes-uebung\quotemysql"
+$rows = Import-Csv ./quotes.csv -Delimiter '|' -Header id,quotation,author
+$sql = foreach ($row in $rows) {
+    $q = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($row.quotation))
+    $a = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($row.author))
+    "INSERT INTO quotesdb.quotes (Id, quotation, author) VALUES ($([int]$row.id), 0x$q, 0x$a);"
+}
+$sql | oc exec -i deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" quotesdb'
+oc exec deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM quotesdb.quotes;"'
+~~~
+
+Die CSV enthält 16 Datensätze und keine Kopfzeile. Die Spalten werden beim Einlesen mit id, quotation, author benannt. Die numerische ID wird als Integer interpretiert; Hexwerte vermeiden Konflikte mit Apostrophen, Anführungszeichen und Sonderzeichen in Zitaten. Die Umgebungsvariable MYSQL_ROOT_PASSWORD wird im Container ausgewertet, nicht in PowerShell. Der erfolgreiche Import setzt die existierende leere Tabelle und PowerShell 7 mit der verwendeten .NET-Funktion voraus. Nicht blind wiederholen, da Id ein Primärschlüssel ist.
+
+Bestätigte Ausgabe:
+
+~~~text
+COUNT(*)
+16
+~~~
+
+Danach lieferte die V2-API wieder ein zufälliges Zitat (unter anderem ID 12), und das Frontend zeigte ein Zitat mit ID 9 und Hostname des Backend-Pods an.
+
+~~~powershell
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+$webHost = oc get route quotesweb -o jsonpath='{.spec.host}'
+Start-Process "https://$webHost/"
+"https://$quotesHost/quotes/random" | Set-Clipboard
+~~~
+
+Die Ursache wurde ohne Neustart und ohne Löschen der Datenbank behoben.
+
+### 26.8 Self-Healing und Persistenz
+
+~~~powershell
+$dbPod = oc get pods -l app=mysql -o jsonpath='{.items[0].metadata.name}'
+oc delete pod $dbPod
+oc get pods -w
+# Ctrl+C, sobald der neue MySQL-Pod bereit ist.
+oc exec deployment/mysql -- sh -c 'mariadb -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM quotesdb.quotes;"'
+$quotesHost = oc get route quotes -o jsonpath='{.spec.host}'
+Invoke-RestMethod "https://$quotesHost/quotes/random"
+oc get route quotes quotesweb -o custom-columns=NAME:.metadata.name,TLS:.spec.tls.termination,REDIRECT:.spec.tls.insecureEdgeTerminationPolicy
+~~~
+
+Vor dem Test waren 16 Zitate in MariaDB vorhanden. Der alte Datenbank-Pod mysql-b446f877-w9gpl wurde gezielt gelöscht. OpenShift erstellte mysql-b446f877-62v4q als Ersatz, der im Screenshot nach fünf Sekunden READY 1/1 und Running mit 0 Restarts anzeigte. COUNT(*) lieferte erneut 16. Die API gab danach ein Zitat mit ID 3 zurück.
+
+~~~mermaid
+flowchart LR
+    A["Alter MariaDB Pod"] --> V[("PVC · 16 Zitate")]
+    A -->|"oc delete pod"| X["Pod gelöscht"]
+    X --> D["Deployment erstellt Ersatz"]
+    D --> N["Neuer MariaDB Pod"]
+    V -->|"Wieder eingebunden"| N
+    N --> T["COUNT(*) = 16"]
+~~~
+
+Der Datenträger blieb beim Austausch des Pods erhalten. Der Test belegt Persistenz über den Pod-Lebenszyklus hinweg, nicht die Wiederherstellung nach Löschen des PVC oder einen getesteten Backup-/Restore-Prozess.
+
+### 26.9 TLS-Konfiguration
+
+Die beiden Original-Routen wurden nicht unverschlüsselt angewendet, sondern per oc create route edge mit --insecure-policy=Redirect erstellt. Damit entspricht die Konfiguration der APPUiO-Vorgabe. Der relevante YAML-Ausschnitt für beide Routen lautet:
+
+~~~yaml
+spec:
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+~~~
+
+Bei Edge-TLS wird die TLS-Verbindung am OpenShift-Router beendet. Die interne Weiterleitung zum Service ist nicht automatisch zusätzlich TLS-verschlüsselt. Die Redirect-Einstellung veranlasst den Router, HTTP-Anfragen auf HTTPS umzuleiten.
+
+~~~powershell
+oc get route quotes quotesweb -o custom-columns=NAME:.metadata.name,TLS:.spec.tls.termination,REDIRECT:.spec.tls.insecureEdgeTerminationPolicy
+~~~
+
+Bestätigte Ausgabe:
+
+~~~text
+NAME        TLS    REDIRECT
+quotes      edge   Redirect
+quotesweb   edge   Redirect
+~~~
+
+Die Einstellungen und der HTTPS-Zugriff sind durch die Screenshots bestätigt. Ein separater HTTP-Status-Test für die Weiterleitung wurde nicht dokumentiert.
+
+### 26.10 Fehlerbehebung und Ergebnisse
+
+| Beobachtung | Erklärung und Behebung |
+| --- | --- |
+| cd quotes-uebungz | Tippfehler; korrekt ist quotes-uebung |
+| Frontend bleibt leer | Backend-URL mit /quotes/random statt /quotes verwenden |
+| V2 liefert HTTP 500 | Leere Tabelle; COUNT(*) und Backend-Traceback bestätigten die Ursache |
+| PowerShell ParserError beim SQL-Import | Verschachtelte Shell-Anführungszeichen; stattdessen Import-Csv und SQL-INSERT über stdin |
+| CPU/RAM-Fair-Use-Warnung | Hinweis auf Ressourcenverhältnis und mögliche Kosten, kein Abbruch |
+| Pod-Austausch | Neuer Datenbank-Pod startet; PVC enthält weiterhin 16 Zitate |
+
+| Test | Bestätigtes Ergebnis |
+| --- | --- |
+| Backend V1 | JSON-Liste mit Zitaten über die HTTPS-Route |
+| Frontend | React-Oberfläche zeigt ein zufälliges Zitat aus V2 |
+| ConfigMap | quotes-config erstellt, DATA 1, Deployment aktualisiert |
+| Backend V2 | Rollout abgeschlossen; 3 Pods READY 1/1, Running, 0 Restarts |
+| Datenbank | MariaDB READY 1/1, Running; Service mysql auf Port 3306 |
+| Speicher | mysqlvolume Bound, 5 GiB, ReadWriteOnce |
+| SQL-Import | COUNT(*) stieg von 0 auf 16 |
+| Self-Healing | Alter Datenbank-Pod gelöscht, neuer Pod READY 1/1, Running, 0 Restarts |
+| Persistenz | 16 Zitate vor und nach dem Pod-Austausch |
+| API nach Pod-Austausch | Zufälliges Zitat erfolgreich zurückgegeben |
+| TLS | quotes und quotesweb: edge, Redirect |
+
+**Lerngewinn:** Deployments stellen den gewünschten Zustand sicher, Services trennen Zugriff von einzelnen Pods, Routen ermöglichen externen HTTPS-Zugriff, ConfigMaps und Secrets trennen Konfiguration von Anwendungscode, und ein PVC erhält Daten über Pod-Austausch hinweg. Der HTTP-500-Fehler zeigt ausserdem, weshalb Anwendungs- und Datenbanktests zusätzlich zum Rollout-Status nötig sind.
+
+Die praktische Ausführung ist anhand der bereitgestellten Screenshots belegt; kein erneuter unabhängiger Cluster-Zugriff. Die Übung wurde nicht für den Produktivbetrieb gehärtet. Bei Nichtgebrauch können die eigenen Workloads nach Absprache auf null skaliert werden; der PVC kann weiterhin Kosten verursachen. Den PVC nicht löschen, wenn die Zitate erhalten bleiben sollen.
+
+Quellen:
+
+- [Red Hat – Learn Kubernetes using Developer Sandbox](https://developers.redhat.com/developer-sandbox/activities/learn-kubernetes-using-red-hat-developer-sandbox-openshift)
+- [Quotes Backend](https://github.com/redhat-developer-demos/qotd-python)
+- [Quotes Frontend](https://github.com/redhat-developer-demos/quotesweb)
+- [Quotes Datenbank und CSV](https://github.com/redhat-developer-demos/quotemysql)
+
+## 27. Persönliche Lernreflexion
 
 ### Was habe ich gelernt?
 
@@ -1307,6 +1595,8 @@ Quellen: [Lab 04](https://github.com/appuio/techlab/blob/lab-4/labs/04_deploy_do
 - Eine HTML-Anwendung über GHCR auf OpenShift deployen, konfigurieren, skalieren und Rollbacks durchführen.
 - Fertige Container-Images in die APPUiO Registry übertragen und über ImageStreams deployen.
 - Anfragen auf mehrere PHP-Pods verteilen, Readiness Probes konfigurieren und Self-Healing praktisch überprüfen.
+- Eine Quotes-App aus React, Python und MariaDB auf OpenShift deployen, HTTPS-Routen konfigurieren und SQL-Daten importieren.
+- Fehler anhand von Logs und SQL-Abfragen eingrenzen sowie Datenpersistenz nach Pod-Austausch nachweisen.
 
 ### Herausforderungen
 
@@ -1323,7 +1613,7 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 
 **Fazit:** Die Aufgaben zeigen den Zusammenhang zwischen Cloud Computing, Versionsverwaltung und Containerisierung. Besonders wichtig für DevOps sind nachvollziehbare Änderungen, reproduzierbare Images, sichere Abhängigkeiten und eine klare Trennung zwischen Anwendungscode und Laufzeitdaten.
 
-## 27. Nachweise und offene Punkte
+## 28. Nachweise und offene Punkte
 
 | Nachweis | Status |
 | --- | --- |
@@ -1348,6 +1638,10 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 | Auftrag 6.4 Lab 06 | Drei bereite PHP-Pods, Lastverteilung, Readiness Probe, Rollout, Self-Healing und abschliessende HTTP-Antwort belegt |
 | Auftrag 6.4 unterbruchsfreier Rollout | Nicht eindeutig nachgewiesen; HTTP-Fehler während des Experiments beobachtet |
 | Auftrag 6.4 Bonus-Labs 09 und 10 | Freiwillig, nicht als abgeschlossen erfasst |
+| Auftrag 7.1 Quotes App | Frontend, V2-API, drei Backend-Pods, ConfigMap, MariaDB und 16 importierte Zitate anhand von Screenshots belegt |
+| Auftrag 7.1 Self-Healing und Persistenz | Neuer MariaDB-Pod Running 1/1; COUNT(*) vor und nach Austausch 16; API antwortet |
+| Auftrag 7.1 TLS | Beide Routen edge und Redirect; HTTPS-Zugriff belegt, kein separater HTTP-Redirect-Statustest |
+| Auftrag 7.1 ConfigMap | Erstellung und Einbindung bestätigt; tatsächliches Auslesen durch V2 nicht separat geprüft |
 
 Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Scout-Ergebnisse ergänzt werden. Keine Passwörter oder Tokens in Screenshots aufnehmen.
 
@@ -1378,3 +1672,8 @@ Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Sco
 - [APPUiO Tech Labs – Lab 05](https://github.com/appuio/techlab/blob/lab-4/labs/05_create_route.md)
 - [APPUiO Tech Labs – Lab 06](https://github.com/appuio/techlab/blob/lab-4/labs/06_scale.md)
 - [APPUiO integrierte Container Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html)
+
+- [Red Hat – Learn Kubernetes using Developer Sandbox](https://developers.redhat.com/developer-sandbox/activities/learn-kubernetes-using-red-hat-developer-sandbox-openshift)
+- [Quotes Backend](https://github.com/redhat-developer-demos/qotd-python)
+- [Quotes Frontend](https://github.com/redhat-developer-demos/quotesweb)
+- [Quotes Datenbank und CSV](https://github.com/redhat-developer-demos/quotemysql)
