@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-app-config
+  labels:
+    app: web-app
+    app.kubernetes.io/part-of: web-app
+data:
+  umgebung.html: |
+    <h1>Umgebung: OpenShift</h1>
+    <p>Diese Seite stammt aus einer ConfigMap, nicht aus dem Image.</p>
