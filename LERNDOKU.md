@@ -1069,7 +1069,225 @@ Die vollständigen Befehle, die Grundkonfiguration und die erweiterte Variante s
 
 **Status:** Alle praktischen Teile und Experimente laut Lernenden abgeschlossen. Der Build, die ConfigMap-Anwendung und der Pod-Ersatz sind zusätzlich anhand von Terminalausgaben belegt. Nicht vorliegende Detailausgaben werden nicht als gemessen ausgegeben.
 
-## 25. Persönliche Lernreflexion
+## 25. Auftrag 6.4 – APPUiO Tech Labs (11.12.2026)
+
+### Ziel und Ausgangslage
+
+Die drei Pflicht-Labs der offiziellen APPUiO Tech Labs vertiefen das Deployment fertiger Container-Images, die externe Erreichbarkeit über Routen, horizontale Skalierung, Readiness Probes und Self-Healing. Die Labs wurden in PowerShell mit der bereits installierten OpenShift CLI und Rancher Desktop durchgeführt.
+
+Abweichend von den separaten Projekten in der Originalvorlage wurde das vorhandene Kursprojekt verwendet. Die Anwendungen example-spring-boot und appuio-php-docker wurden separat von web-app aus Auftrag 6.3 erstellt. Für die Images wurde ausdrücklich die integrierte APPUiO Container Registry statt GHCR verwendet.
+
+### 25.1 Registry-Anbindung und Image-Übertragung
+
+~~~powershell
+$registry = "registry.exoscale-ch-gva-2-0.appuio.cloud"
+$project = "264831-smekonor1"
+oc project $project
+oc whoami -t | docker login $registry -u (oc whoami) --password-stdin
+~~~
+
+Der OpenShift-Token wird über die Standard-Eingabe an Docker übergeben. Es ist kein GitHub-PAT erforderlich. Der Token selbst gehört weder in die Lerndokumentation noch in Git.
+
+~~~mermaid
+flowchart LR
+    Q["Quay / Docker Hub"] -->|"docker pull"| D["Docker lokal"]
+    D -->|"docker tag + push"| R["Integrierte APPUiO Registry"]
+    R --> I["ImageStreamTag"]
+    I --> DC["DeploymentConfig"]
+    DC --> RC["ReplicationController"]
+    RC --> P["Pods"]
+    B["Browser"] --> T["Route"]
+    T --> S["Service"]
+    S --> P
+~~~
+
+| Begriff | Bedeutung |
+| --- | --- |
+| Registry | Speichert Container-Images und ihre Tags |
+| ImageStream | OpenShift-Objekt zur Verwaltung von Image-Referenzen und Versionen |
+| DeploymentConfig | Älterer OpenShift-Workloadtyp für Deployments und Trigger |
+| ReplicationController | Sorgt für die gewünschte Anzahl an Pods |
+| Service | Stellt einen stabilen internen Netzwerkzugang bereit |
+| Route | Macht einen Service über einen Hostnamen extern erreichbar |
+
+### 25.2 Lab 04 – Deploy Docker Image
+
+Die Spring-Boot-Beispielanwendung wurde aus Quay heruntergeladen und in die eigene APPUiO Registry übertragen.
+
+~~~powershell
+docker pull quay.io/appuio/example-spring-boot:latest
+docker tag quay.io/appuio/example-spring-boot:latest "$registry/$project/example-spring-boot:latest"
+docker push --platform linux/amd64 "$registry/$project/example-spring-boot:latest"
+oc get istag
+oc new-app --image-stream=example-spring-boot:latest --name=example-spring-boot --as-deployment-config
+oc get pods -w
+~~~
+
+Mit Ctrl+C wird die Live-Anzeige beendet. Weitere Ressourcen lassen sich so untersuchen:
+
+~~~powershell
+oc get svc
+oc get dc
+oc get is
+oc describe service example-spring-boot
+oc get dc example-spring-boot -o yaml
+~~~
+
+**Bestätigtes Ergebnis:** Der Image-Push meldete einen Digest für latest. Anschliessend wurden DeploymentConfig und Service erstellt. Die CLI zeigte die Service-Ports 8080, 8443 und 9000. Der Spring-Boot-Pod example-spring-boot-1-75kxc erreichte READY 1/1 und Running, der Deployment-Hilfspod den Status Completed.
+
+### 25.3 Lab 05 – Create Route
+
+~~~powershell
+oc expose service example-spring-boot --port=8080-tcp
+oc create route edge example-spring-boot-secure --service=example-spring-boot --port=8080-tcp
+oc get routes
+$springHost = oc get route example-spring-boot-secure -o jsonpath='{.spec.host}'
+Start-Process "https://$springHost/"
+~~~
+
+Die erste Route verwendet HTTP, die zweite HTTPS mit Edge-TLS-Terminierung am Router. Der interne Service leitet die Anfragen auf die Anwendung weiter.
+
+~~~mermaid
+flowchart LR
+    B["Browser"] -->|"HTTP / HTTPS"| R["Route / Router"]
+    R --> S["Service :8080"]
+    S --> P["Spring Boot Pod"]
+~~~
+
+**Bestätigtes Ergebnis:** Beide Routen wurden erfolgreich erstellt. Die HTTPS-Webseite war im Browser erreichbar. Zwei Say-Hello-Einträge mit den IDs 1 und 2 wurden angezeigt; beide stammten vom laufenden Spring-Boot-Pod. Eine externe Datenbank oder persistente Speicherung wurde in diesem Pflicht-Lab nicht eingerichtet oder getestet.
+
+### 25.4 Lab 06 – Scale
+
+Für den Skalierungstest wurde eine separate PHP-Beispielanwendung aus den Tech Labs verwendet.
+
+~~~powershell
+docker pull appuio/example-php-docker-helloworld:latest
+docker tag appuio/example-php-docker-helloworld:latest "$registry/$project/appuio-php-docker:latest"
+docker push --platform linux/amd64 "$registry/$project/appuio-php-docker:latest"
+oc new-app --image-stream=appuio-php-docker:latest --name=appuio-php-docker --as-deployment-config
+oc expose service appuio-php-docker --port=8080-tcp
+oc scale dc/appuio-php-docker --replicas=3
+oc get pods
+oc get rc
+oc describe svc appuio-php-docker
+~~~
+
+**Bestätigtes Ergebnis:** Drei PHP-Pods waren gleichzeitig bereit (1/1, Running, 0 Restarts):
+
+| Pod | READY | STATUS | RESTARTS |
+| --- | --- | --- | --- |
+| appuio-php-docker-1-2gxkg | 1/1 | Running | 0 |
+| appuio-php-docker-1-dq5h6 | 1/1 | Running | 0 |
+| appuio-php-docker-1-qcfrn | 1/1 | Running | 0 |
+
+Die Anwendung wurde über die Route fortlaufend abgefragt. Dazu lief in einem zweiten PowerShell-Terminal folgende Schleife:
+
+~~~powershell
+$phpHost = oc get route appuio-php-docker -o jsonpath='{.spec.host}'
+while ($true) {
+    Start-Sleep -Seconds 1
+    Invoke-RestMethod "http://$phpHost/pod/"
+}
+~~~
+
+Alle drei oben genannten Pod-Namen erschienen in den Antworten. Damit wurde die Verteilung der Anfragen über mehrere Instanzen tatsächlich nachgewiesen. Eine gleichmässige Verteilung oder bestimmte Antwortzeit wurde nicht gemessen.
+
+~~~mermaid
+flowchart TD
+    B["HTTP-Anfragen"] --> R["Route"]
+    R --> S["Service :8080"]
+    S --> P1["PHP Pod 1"]
+    S --> P2["PHP Pod 2"]
+    S --> P3["PHP Pod 3"]
+~~~
+
+Im ersten Terminal wurde wieder auf eine Instanz reduziert und ein neues Deployment ausgelöst:
+
+~~~powershell
+oc scale dc/appuio-php-docker --replicas=1
+oc rollout latest dc/appuio-php-docker
+~~~
+
+### 25.5 Readiness Probe und Rollout
+
+Eine Readiness Probe prüft, ob ein Container bereit ist, Anfragen zu empfangen. Nicht bereite Pods werden nicht als reguläre Service-Endpunkte für den Verkehr verwendet. Eine Liveness Probe prüft dagegen, ob ein Container neu gestartet werden muss. In dieser Übung wurde die Readiness Probe eingerichtet, nicht zusätzlich eine Liveness Probe.
+
+~~~powershell
+oc set probe dc/appuio-php-docker --readiness --get-url=http://:8080/health --initial-delay-seconds=10
+oc rollout status dc/appuio-php-docker
+oc rollout latest dc/appuio-php-docker
+~~~
+
+Die Probe verwendet den HTTP-Endpunkt /health auf Port 8080 und eine Startverzögerung von zehn Sekunden. Die Terminalausgabe bestätigte probes updated sowie einen erfolgreich abgeschlossenen Rollout des ReplicationControllers appuio-php-docker-3. Ein weiterer Rollout wurde ausgelöst.
+
+Während der fortlaufenden HTTP-Abfragen erschien mindestens eine rote Invoke-RestMethod-Fehlerausgabe. Der genaue HTTP-Status und die Zuordnung zum Rollout vor oder nach Einrichtung der Probe bzw. zum Löschen des Pods sind aus den vorliegenden Screenshots nicht eindeutig ablesbar. Vollständige Unterbruchsfreiheit wird deshalb nicht behauptet.
+
+### 25.6 Self-Healing und Abschlusskontrolle
+
+Die Live-Abfrage wurde mit Ctrl+C beendet. Der PHP-Pod wurde gezielt über das Label seiner DeploymentConfig gelöscht. Achtung: Der Befehl betrifft alle Pods mit diesem Label im ausgewählten Projekt; für diese Übung war die Anwendung zuvor auf eine Instanz reduziert worden.
+
+~~~powershell
+oc delete pods -l deploymentconfig=appuio-php-docker
+oc get pods -w
+# Ctrl+C beendet die Anzeige.
+oc get pods -l deploymentconfig=appuio-php-docker
+$phpHost = oc get route appuio-php-docker -o jsonpath='{.spec.host}'
+Invoke-RestMethod "http://$phpHost/pod/"
+~~~
+
+**Bestätigtes Ergebnis:** Der zuvor laufende Pod appuio-php-docker-4-4xqkh wurde gelöscht. In der Live-Anzeige erschien der neue Pod appuio-php-docker-4-f56xm mit READY 1/1 und Running. Der alte Pod wechselte während seiner Entfernung über Terminating zu Error; die abschliessende Kontrolle zeigte nur noch den neuen PHP-Pod mit READY 1/1, Running, 0 Restarts und AGE 91s. Die HTTP-Abfrage antwortete mit POD: appuio-php-docker-4-f56xm.
+
+Das zeigt den gewünschten Zustand (eine Instanz) und Self-Healing: OpenShift ersetzt einen gelöschten Pod automatisch. Dies ist keine Garantie, dass bei nur einer Instanz jede Anfrage während des Austauschs erfolgreich bleibt.
+
+### 25.7 Fehlerbehebung
+
+| Beobachtung | Erklärung und Lösung |
+| --- | --- |
+| Registry-Push: HTTP 500 Internal Server Error beim HEAD-Request auf das Manifest | Die Layer waren bereits übertragen, das Manifest aber noch nicht erfolgreich veröffentlicht. Der Push mit docker push --platform linux/amd64 war anschliessend erfolgreich und gab einen Digest aus. |
+| oc new-app: unable to locate any images in image streams | Nach dem fehlgeschlagenen Push war das erwartete ImageStreamTag noch nicht verfügbar. Erst den Push abschliessen, dann erneut deployen. |
+| Info-Meldung bei --platform | Nur das Manifest für linux/amd64 wird übertragen; andere Plattformen und zusätzliche Attestierungen werden nicht mitveröffentlicht. |
+| DeploymentConfig deprecated | Das Original-Lab nutzt einen älteren OpenShift-Ressourcentyp. Die Befehle funktionierten dennoch. Für neue Anwendungen sind Kubernetes Deployments vorzuziehen. |
+| CPU/RAM-Fair-Use-Warnung | Hinweis des Anbieters auf Ressourcenverhältnis und mögliche Kosten, kein Deployment-Abbruch. |
+| Invoke-RestMethod-Fehler während des Experiments | Vorübergehende Nichterreichbarkeit beobachtet; genaue Ursache und HTTP-Code nicht belegt. Nach dem Pod-Ersatz war die Anwendung wieder erreichbar. |
+| Error bei entferntem Pod | Der alte Pod befand sich im Löschvorgang. Entscheidend ist der danach bestätigte gesunde Ersatz-Pod. |
+
+Der erste Push wurde durch den Plattform-spezifischen Push gelöst. Die genaue serverinterne Ursache des HTTP-500-Fehlers wurde nicht ermittelt. Ein manuell angelegter ImageStream war nach dem erfolgreichen Wiederholungsversuch nicht erforderlich.
+
+### 25.8 Bezug zu den 12-Factor-Prinzipien
+
+| Faktor | Bezug zur Übung |
+| --- | --- |
+| V Build, Release, Run | Fertige Images über die integrierte Registry bereitstellen und Rollouts auslösen |
+| VII Port Binding | Service-Port 8080 und externe Route |
+| VIII Concurrency | Drei PHP-Pods und Verteilung von HTTP-Anfragen |
+| IX Disposability | Readiness Probe, Rollout und automatischer Pod-Ersatz |
+
+### 25.9 Abschluss und Ressourcen
+
+| Pflichtübung | Ergebnis |
+| --- | --- |
+| Lab 04 – Deploy Docker Image | Abgeschlossen und anhand der Terminalausgaben belegt |
+| Lab 05 – Create Route | Abgeschlossen und anhand der Webseite belegt |
+| Lab 06 – Scale | Drei bereite Pods, Antworten aller drei Pods, Probe, Rollout und Self-Healing belegt |
+| Letzte Erreichbarkeitskontrolle | Erfolgreiche HTTP-Antwort vom neuen Pod |
+| Lab 09 – Database | Freiwillige Bonusübung; nicht durchgeführt bzw. nicht als abgeschlossen belegt |
+| Lab 10 – Persistent Storage | Freiwillige Bonusübung; nicht durchgeführt bzw. nicht als abgeschlossen belegt |
+
+Bei Nichtgebrauch können die beiden Lab-Anwendungen nach Rücksprache mit der Kursleitung auf null Instanzen skaliert werden, um Ressourcen zu sparen. Dabei gehen flüchtige Anwendungsdaten möglicherweise verloren. Die Konfigurationen bleiben bestehen.
+
+~~~powershell
+# Optional, nur wenn die Lab-Anwendungen nicht mehr benötigt werden:
+oc scale dc/appuio-php-docker --replicas=0
+oc scale dc/example-spring-boot --replicas=0
+~~~
+
+**Lerngewinn:** Fertige Images können in der integrierten OpenShift Registry verwaltet und über ImageStreams deployt werden. Services und Routen trennen den Netzwerkzugang von einzelnen Pods. Horizontale Skalierung verteilt Anfragen, Readiness Probes prüfen die Bereitschaft und Self-Healing stellt den gewünschten Zustand wieder her.
+
+**Nachweise:** Die Ergebnisse sind anhand der bereitgestellten Terminal- und Browser-Screenshots dokumentiert. Die Umgebung wurde nicht unabhängig erneut abgefragt. Die optionalen Datenbank- und Persistenz-Labs sind nicht Bestandteil der bestätigten Pflichtübungen.
+
+Quellen: [Lab 04](https://github.com/appuio/techlab/blob/lab-4/labs/04_deploy_dockerimage.md), [Lab 05](https://github.com/appuio/techlab/blob/lab-4/labs/05_create_route.md), [Lab 06](https://github.com/appuio/techlab/blob/lab-4/labs/06_scale.md), [APPUiO Container Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html).
+
+## 26. Persönliche Lernreflexion
 
 ### Was habe ich gelernt?
 
@@ -1087,6 +1305,8 @@ Die vollständigen Befehle, die Grundkonfiguration und die erweiterte Variante s
 - Ein Full-Stack-System aus React, Express und MongoDB mit zwei dedizierten Netzwerken und persistentem Datenbank-Volume orchestrieren.
 - Die zwölf Faktoren erklären und insbesondere Logs und Admin Processes anhand von Docker erläutern.
 - Eine HTML-Anwendung über GHCR auf OpenShift deployen, konfigurieren, skalieren und Rollbacks durchführen.
+- Fertige Container-Images in die APPUiO Registry übertragen und über ImageStreams deployen.
+- Anfragen auf mehrere PHP-Pods verteilen, Readiness Probes konfigurieren und Self-Healing praktisch überprüfen.
 
 ### Herausforderungen
 
@@ -1103,7 +1323,7 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 
 **Fazit:** Die Aufgaben zeigen den Zusammenhang zwischen Cloud Computing, Versionsverwaltung und Containerisierung. Besonders wichtig für DevOps sind nachvollziehbare Änderungen, reproduzierbare Images, sichere Abhängigkeiten und eine klare Trennung zwischen Anwendungscode und Laufzeitdaten.
 
-## 26. Nachweise und offene Punkte
+## 27. Nachweise und offene Punkte
 
 | Nachweis | Status |
 | --- | --- |
@@ -1124,6 +1344,10 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 | OpenShift CLI und Projekt | Erfolgreicher Login und Projektliste im Screenshot |
 | Auftrag 6.3 | Dateien auf GitHub geprüft; alle praktischen Teile laut Rückmeldung abgeschlossen |
 | OpenShift Experimente | Drei Pods, Pod-Ersatz und ConfigMap-Anwendung belegt; übrige Detailausgaben nicht vorliegend |
+| Auftrag 6.4 Lab 04 und 05 | Registry-Push, Spring Boot, HTTP-/HTTPS-Routen und zwei Say-Hello-Einträge anhand von Screenshots belegt |
+| Auftrag 6.4 Lab 06 | Drei bereite PHP-Pods, Lastverteilung, Readiness Probe, Rollout, Self-Healing und abschliessende HTTP-Antwort belegt |
+| Auftrag 6.4 unterbruchsfreier Rollout | Nicht eindeutig nachgewiesen; HTTP-Fehler während des Experiments beobachtet |
+| Auftrag 6.4 Bonus-Labs 09 und 10 | Freiwillig, nicht als abgeschlossen erfasst |
 
 Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Scout-Ergebnisse ergänzt werden. Keine Passwörter oder Tokens in Screenshots aufnehmen.
 
@@ -1149,3 +1373,8 @@ Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Sco
 
 - [The Twelve-Factor App](https://12factor.net/)
 - [OpenShift-Dokumentation](https://docs.redhat.com/en/documentation/openshift_container_platform/)
+
+- [APPUiO Tech Labs – Lab 04](https://github.com/appuio/techlab/blob/lab-4/labs/04_deploy_dockerimage.md)
+- [APPUiO Tech Labs – Lab 05](https://github.com/appuio/techlab/blob/lab-4/labs/05_create_route.md)
+- [APPUiO Tech Labs – Lab 06](https://github.com/appuio/techlab/blob/lab-4/labs/06_scale.md)
+- [APPUiO integrierte Container Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html)
