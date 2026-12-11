@@ -976,7 +976,100 @@ Die tatsächlichen Containerzustände, Todo-Ausgabe, Netzwerktests und Persisten
 
 **Merksatz:** Docker Compose verbindet mehrere Anwendungsschichten über eine deklarative Konfiguration. Dedizierte Netzwerke begrenzen direkte Verbindungen, und Named Volumes entkoppeln Daten vom Lebenszyklus einzelner Container.
 
-## 23. Persönliche Lernreflexion
+## 23. Auftrag 5.1 – Die 12-Factor-App
+
+Die zwölf Faktoren sind Richtlinien für wartbare und portable Cloud-Anwendungen. Im Gruppenauftrag wurden Faktor XI (Logs) und XII (Admin Processes) in einer kurzen Präsentation behandelt.
+
+| Faktor | Kerngedanke |
+| --- | --- |
+| I Codebase | Eine versionierte Codebasis, mehrere Deployments |
+| II Dependencies | Abhängigkeiten explizit deklarieren und isolieren |
+| III Config | Konfiguration von Code trennen |
+| IV Backing Services | Externe Dienste als austauschbare Ressourcen behandeln |
+| V Build, Release, Run | Build, Release und Ausführung trennen |
+| VI Processes | Zustandslose Prozesse, dauerhafte Daten in externen Diensten |
+| VII Port Binding | Dienste über einen eigenen Port bereitstellen |
+| VIII Concurrency | Durch zusätzliche Prozesse skalieren |
+| IX Disposability | Schneller Start und kontrolliertes Beenden |
+| X Dev/Prod Parity | Entwicklungs- und Produktionsumgebungen ähnlich halten |
+| XI Logs | Logs als Ereignisstrom über stdout ausgeben |
+| XII Admin Processes | Administrative Aufgaben als separate einmalige Prozesse ausführen |
+
+**XI Logs:** Die Anwendung erzeugt Meldungen; die Laufzeitumgebung erfasst und verarbeitet sie. Docker Compose kann sie mit docker compose logs -f backend live anzeigen. Kubernetes und OpenShift stellen Logs über kubectl logs bzw. oc logs bereit. Grafana Loki ist ein Beispiel für eine zentrale Log-Sammlung.
+
+**XII Admin Processes:** Ein Wartungsskript verwendet dieselbe Codeversion, Konfiguration und Abhängigkeiten wie die Anwendung, läuft jedoch separat und beendet sich nach Abschluss. Ein Beispiel wäre docker compose run --rm backend node cleanup.js, sofern das Skript existiert. In Kubernetes können Jobs solche Aufgaben übernehmen. Im M210-Beispiel wurde kein separates Cleanup-Skript eingerichtet.
+
+Quellen: [Logs](https://12factor.net/logs), [Admin Processes](https://12factor.net/admin-processes).
+
+## 24. OpenShift und Auftrag 6.3 – HTML-Deployment (11.12.2026)
+
+### Einrichtung und Architektur
+
+OpenShift erweitert Kubernetes unter anderem durch integrierte Routen und eine Web-Konsole. Die CLI oc wurde unter Windows im Benutzerverzeichnis installiert und über PATH verfügbar gemacht. Anmeldung und Projektauswahl erfolgen mit oc login, oc whoami und oc project. Der erfolgreiche Login und die Projektliste wurden im Terminal gezeigt. Für GHCR dient ein Docker-Registry-Secret mit einem Classic PAT (read:packages), das mit dem Default-ServiceAccount für Image-Pulls verknüpft wird. Für den lokalen Image-Push wird write:packages benötigt. Zugangsdaten werden nicht dokumentiert.
+
+Die HTML-Seite aus Auftrag 3.4 wurde in [openshift-uebung](openshift-uebung/) übernommen. Der Nginx-Container nutzt ein unprivilegiertes Base-Image und Port 8080. Das Image wird gebaut, lokal getestet, über GHCR veröffentlicht und durch ein Deployment ausgeführt.
+
+~~~mermaid
+flowchart LR
+    G["GHCR: Image v1"] --> P["Deployment / Nginx Pod"]
+    B["Browser"] -->|"HTTPS"| R["Route"]
+    R --> S["Service :8080"]
+    S --> P
+    C["ConfigMap"] -->|"subPath: umgebung.html"| P
+~~~
+
+- Deployment: gewünschte Anzahl der Pods, Container-Image und Health-Checks.
+- Service: stabiler Netzwerkzugang zu den Pods.
+- Route: externe HTTPS-Adresse; TLS-Terminierung am Router.
+- ConfigMap: separate Konfiguration ohne Änderung des Images.
+- Readiness-Probe: bestimmt, wann ein Pod Anfragen erhalten kann.
+- Liveness-Probe: prüft, ob der Container weiter funktionsfähig ist.
+
+### Praktische Befehle
+
+~~~powershell
+docker build -t ghcr.io/sp1kedcherryx0/html-openshift-app:v1 .
+docker push ghcr.io/sp1kedcherryx0/html-openshift-app:v1
+oc apply -f ./openshift
+oc get pods
+oc get routes
+oc rollout status deployment/web-app
+docker compose up -d --no-build
+~~~
+
+Die vollständigen Befehle, die Grundkonfiguration und die erweiterte Variante stehen in der [Projekt-README](openshift-uebung/README.md). Das Manifest-Verzeichnis ist bewusst von compose.yml getrennt, damit oc apply nicht die Compose-Datei verarbeitet.
+
+### Vergleich und Experimente
+
+| Thema | Docker Compose | OpenShift |
+| --- | --- | --- |
+| Zugriff | Host-Port 8080 | Service und HTTPS-Route |
+| Konfiguration | Bind-Mount | ConfigMap |
+| Skalierung | Fester Host-Port kollidiert bei mehreren Instanzen | Mehrere Pods hinter demselben Service |
+| Neustart | restart: always | Deployment sorgt für Ersatz-Pods |
+| Logs | docker compose logs | oc logs |
+| Release | Neues Image bauen/pullen | Deployment aktualisieren, Rollback möglich |
+
+| Experiment | Ergebnis / Nachweis |
+| --- | --- |
+| A Skalieren | Drei Pods, jeweils READY 1/1 und Running, durch Screenshot bestätigt. Genaue Request-Verteilung nicht vorliegend. |
+| B Pod löschen | Datei im alten Pod erstellt, Pod gelöscht, neuer Pod automatisch gestartet. Screenshot belegt den Ersatz; abschliessender Dateitest laut Rückmeldung durchgeführt. |
+| C Logs | Laut Rückmeldung abgeschlossen. Konkrete Log-Ausgaben nicht vorliegend. |
+| D Fehlerhaftes Release | Laut Rückmeldung abgeschlossen. Image-Pull-Fehler und Rollback sind die erwarteten Mechanismen; Detailausgaben fehlen. |
+| E Desired State | Laut Rückmeldung abgeschlossen. Erwartung: apply setzt spec.replicas wieder auf 1; endgültige Ausgabe nicht vorliegend. |
+
+### Fehlerbehebung und Lernergebnis
+
+- Fehlender Punkt bei docker build: Der Build-Kontext fehlte. Mit dem Punkt wurde das Image erfolgreich gebaut.
+- GHCR: Nach einem abgelehnten Login funktionierte die erneute Authentifizierung. Ein erster Push endete trotz hochgeladener Layer mit denied. Danach wurde der Upload für linux/amd64 als Lösungsversuch empfohlen; der Manifest-Abruf und Online-Zugriff wurden als erfolgreich gemeldet. Die exakte Fehlerursache wurde nicht abschliessend nachgewiesen.
+- ConfigMap: apiVersion muss v1 bleiben. Nach der Korrektur wurde die ConfigMap erfolgreich angewendet. Eine CPU/RAM-Fair-Use-Warnung war kein Fehler. Bei einem subPath-Mount wird die geänderte Datei erst in neu gestarteten Pods sichtbar; das Experiment wurde laut Rückmeldung abgeschlossen.
+- Pod-Ersatz: Ein leerer Pod-Name führte beim ersten oc exec zu einem Fehler. Der Name des neu entstandenen Pods wurde anhand der Liste ermittelt.
+
+**Fazit:** Das gleiche Container-Image kann lokal und in OpenShift betrieben werden. OpenShift ermöglicht deklarative Orchestrierung, horizontale Skalierung, zentral zugängliche Logs und Rollbacks. Der Auftrag veranschaulicht insbesondere die Faktoren Config, Build/Release/Run, Processes, Port Binding, Concurrency, Disposability, Dev/Prod Parity und Logs. Die vollständige 12-Factor-Matrix ist in der Projekt-README enthalten. Automatisierte CI/CD würde insbesondere Faktor V unterstützen.
+
+**Status:** Alle praktischen Teile und Experimente laut Lernenden abgeschlossen. Der Build, die ConfigMap-Anwendung und der Pod-Ersatz sind zusätzlich anhand von Terminalausgaben belegt. Nicht vorliegende Detailausgaben werden nicht als gemessen ausgegeben.
+
+## 25. Persönliche Lernreflexion
 
 ### Was habe ich gelernt?
 
@@ -992,6 +1085,8 @@ Die tatsächlichen Containerzustände, Todo-Ausgabe, Netzwerktests und Persisten
 - Horizontale Skalierung und Deployment-Strategien unterscheiden.
 - Eine Multi-Container-Anwendung mit Flask und Redis sowie eine statische Website mit Docker Compose konfigurieren.
 - Ein Full-Stack-System aus React, Express und MongoDB mit zwei dedizierten Netzwerken und persistentem Datenbank-Volume orchestrieren.
+- Die zwölf Faktoren erklären und insbesondere Logs und Admin Processes anhand von Docker erläutern.
+- Eine HTML-Anwendung über GHCR auf OpenShift deployen, konfigurieren, skalieren und Rollbacks durchführen.
 
 ### Herausforderungen
 
@@ -1008,7 +1103,7 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 
 **Fazit:** Die Aufgaben zeigen den Zusammenhang zwischen Cloud Computing, Versionsverwaltung und Containerisierung. Besonders wichtig für DevOps sind nachvollziehbare Änderungen, reproduzierbare Images, sichere Abhängigkeiten und eine klare Trennung zwischen Anwendungscode und Laufzeitdaten.
 
-## 24. Nachweise und offene Punkte
+## 26. Nachweise und offene Punkte
 
 | Nachweis | Status |
 | --- | --- |
@@ -1025,6 +1120,10 @@ CI/CD, automatisierte Deployments, reproduzierbare Builds, Container-Sicherheit,
 | Redis-Persistenz, Browser- und Watch-Tests | Erwartete Ergebnisse dokumentiert; lokal nicht erneut geprüft |
 | Auftrag 4.3 Full-Stack | Compose-Datei, Quellcode und Git-Push geprüft |
 | Full-Stack-Netzwerk- und Persistenztests | Erwartete Ergebnisse dokumentiert; lokal nicht erneut geprüft |
+| Auftrag 5.1 | Canva-Präsentation zu Logs und Admin Processes vorbereitet |
+| OpenShift CLI und Projekt | Erfolgreicher Login und Projektliste im Screenshot |
+| Auftrag 6.3 | Dateien auf GitHub geprüft; alle praktischen Teile laut Rückmeldung abgeschlossen |
+| OpenShift Experimente | Drei Pods, Pod-Ersatz und ConfigMap-Anwendung belegt; übrige Detailausgaben nicht vorliegend |
 
 Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Scout-Ergebnisse ergänzt werden. Keine Passwörter oder Tokens in Screenshots aufnehmen.
 
@@ -1047,3 +1146,6 @@ Für die Abgabe können Screenshots der Container, der GHCR-Packages und der Sco
 - [Originalprojekt docker-compose-sample](https://github.com/modul-i-ch-109/docker-compose-sample)
 - [Docker Compose – Networking](https://docs.docker.com/compose/how-tos/networking/)
 - [Docker Volumes](https://docs.docker.com/engine/storage/volumes/)
+
+- [The Twelve-Factor App](https://12factor.net/)
+- [OpenShift-Dokumentation](https://docs.redhat.com/en/documentation/openshift_container_platform/)
