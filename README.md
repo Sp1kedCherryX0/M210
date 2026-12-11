@@ -306,6 +306,61 @@ Die ausführliche Projekt-README enthält die schrittweise Anleitung, die erweit
 
 **Ergebnis (11.12.2026):** Website online erreichbar und alle praktischen Teile laut Rückmeldung abgeschlossen. Build, drei laufende Pods, Pod-Ersatz und erfolgreiche ConfigMap-Anwendung sind durch Terminalausgaben belegt; fehlende Detailausgaben werden in der Projekt-README ausdrücklich gekennzeichnet.
 
+## 8. Auftrag 6.4: APPUiO Tech Labs
+
+Die Pflicht-Labs 04, 05 und 06 wurden am 11.12.2026 im bestehenden Kursprojekt durchgeführt. Anders als bei Auftrag 6.3 wurden die Beispiel-Images in der integrierten APPUiO Container Registry gespeichert, nicht in GHCR.
+
+~~~powershell
+$project = "264831-smekonor1"
+$registry = "registry.exoscale-ch-gva-2-0.appuio.cloud"
+oc project $project
+oc whoami -t | docker login $registry -u (oc whoami) --password-stdin
+
+# Lab 04: Spring Boot
+docker pull quay.io/appuio/example-spring-boot:latest
+docker tag quay.io/appuio/example-spring-boot:latest "$registry/$project/example-spring-boot:latest"
+docker push --platform linux/amd64 "$registry/$project/example-spring-boot:latest"
+oc get istag
+oc new-app --image-stream=example-spring-boot:latest --name=example-spring-boot --as-deployment-config
+
+# Lab 05: Routen
+oc expose service example-spring-boot --port=8080-tcp
+oc create route edge example-spring-boot-secure --service=example-spring-boot --port=8080-tcp
+$springHost = oc get route example-spring-boot-secure -o jsonpath='{.spec.host}'
+Start-Process "https://$springHost/"
+
+# Lab 06: PHP und Skalierung
+docker pull appuio/example-php-docker-helloworld:latest
+docker tag appuio/example-php-docker-helloworld:latest "$registry/$project/appuio-php-docker:latest"
+docker push --platform linux/amd64 "$registry/$project/appuio-php-docker:latest"
+oc new-app --image-stream=appuio-php-docker:latest --name=appuio-php-docker --as-deployment-config
+oc expose service appuio-php-docker --port=8080-tcp
+oc scale dc/appuio-php-docker --replicas=3
+oc get pods
+~~~
+
+~~~mermaid
+flowchart LR
+    A["Quay / Docker Hub"] --> D["Lokales Docker"]
+    D -->|"Push linux/amd64"| R["APPUiO Registry / ImageStream"]
+    R --> C["DeploymentConfig"]
+    C --> P["Pods"]
+    B["Browser"] --> T["Route"]
+    T --> S["Service"]
+    S --> P
+~~~
+
+| Lab | Bestätigtes Ergebnis |
+| --- | --- |
+| 04 Deploy Docker Image | Spring-Boot-Image veröffentlicht; DeploymentConfig, Service und laufender Pod vorhanden |
+| 05 Create Route | HTTP- und HTTPS-Route erstellt; zwei Say-Hello-Einträge im Browser sichtbar |
+| 06 Scale | Drei PHP-Pods bereit, Anfragen von allen drei Pods beantwortet; Readiness Probe eingerichtet, Rollout und Ersatz-Pod bestätigt |
+| Abschluss | Ein PHP-Pod mit READY 1/1, Running, 0 Restarts; HTTP-Abfrage erfolgreich |
+
+Der anfängliche Registry-Push scheiterte mit HTTP 500 beim Manifest-Zugriff. Der erneute Push mit --platform linux/amd64 war erfolgreich. Die genaue interne Ursache ist nicht bewiesen. Die Warnungen zu DeploymentConfig und Ressourcen waren keine Abbrüche. Eine kurzzeitige HTTP-Fehlerausgabe wurde während der Experimente beobachtet; vollständige Unterbruchsfreiheit mit Readiness Probe ist nicht separat nachgewiesen.
+
+Die ausführlichen Befehle, Probe, Rollout, Self-Healing und Fehlerbehebung stehen in [Kapitel 25 der Lerndokumentation](LERNDOKU.md#25-auftrag-64--appuio-tech-labs-11122026). Lab 09 (Database) und Lab 10 (Persistent Storage) sind freiwillig und wurden nicht als abgeschlossen erfasst.
+
 ## Images über GHCR veröffentlichen
 
 Beispiel mit dem zuvor lokal gebauten Image mein-webserver (im persönlichen GitHub-Konto den eigenen Benutzernamen verwenden):
@@ -326,7 +381,7 @@ Für einen Push ist beim persönlichen PAT (classic) die Berechtigung write:pack
 
 ## Weitere Lernaufgaben
 
-Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, 12-Factor-App, OpenShift, Architekturdiagramme und Fehlerbehebung.
+Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, 12-Factor-App, OpenShift, APPUiO Tech Labs, Architekturdiagramme und Fehlerbehebung.
 
 Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver Workflow eingerichtet. Die FTP-Collage und tatsächliche Scout-Scanwerte sind nicht im Repository dokumentiert bzw. vorhanden. Die lokalen Laufzeittests und GHCR-Packages wurden nicht erneut überprüft.
 
@@ -342,3 +397,6 @@ Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver 
 - [Docker Compose Tutorial](https://docs.docker.com/compose/gettingstarted/)
 
 - [Originalprojekt docker-compose-sample](https://github.com/modul-i-ch-109/docker-compose-sample)
+
+- [APPUiO Tech Labs](https://github.com/appuio/techlab/tree/lab-4/labs)
+- [APPUiO integrierte Registry](https://docs.appuio.cloud/user/how-to/use-integrated-registry.html)
