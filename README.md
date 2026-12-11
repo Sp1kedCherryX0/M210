@@ -32,6 +32,7 @@ Rancher Desktop muss gestartet sein. Falls ein Container nicht startet, zuerst m
 | [compose-demo](compose-demo/) | Flask und Redis mit Healthcheck, Persistenz und Watch | http://localhost:8000 |
 | [Compose-Website](webserver-uebung/docker-compose.yml) | Statische Website mit Nginx und Compose | http://localhost:8080 |
 | [fullstack-uebung](fullstack-uebung/) | React, Express und MongoDB mit Netzwerktrennung und Persistenz | http://localhost:3000 |
+| [openshift-uebung](openshift-uebung/) | Nginx, GHCR, OpenShift, ConfigMap und 12-Factor-Experimente | http://localhost:8080 und HTTPS-Route |
 
 ## Repository herunterladen
 
@@ -274,6 +275,37 @@ Pop-Location
 
 Die ausführliche Erklärung, Konfiguration und Testanleitung steht in [Kapitel 22 der Lerndokumentation](LERNDOKU.md#22-auftrag-43--full-stack-setup-mit-docker-compose-10122026). Der Git-Push wurde geprüft; lokale Laufzeittests sind nicht erneut verifiziert.
 
+## 7. Auftrag 6.3: HTML-Webseite auf OpenShift
+
+Die [OpenShift-Übung](openshift-uebung/README.md) verwendet die vorhandene Cloud-Studio-Website mit nginx-unprivileged auf Port 8080. Das Image wird über GHCR bereitgestellt. OpenShift übernimmt Deployment, Service, HTTPS-Route, ConfigMap, Health-Checks und Skalierung.
+
+~~~mermaid
+flowchart LR
+    G["GHCR: html-openshift-app:v1"] --> P["Nginx Pod :8080"]
+    B["Browser HTTPS"] --> R["Route"]
+    R --> S["Service :8080"]
+    S --> P
+    C["ConfigMap: umgebung.html"] --> P
+~~~
+
+~~~powershell
+Push-Location openshift-uebung
+docker build -t ghcr.io/sp1kedcherryx0/html-openshift-app:v1 .
+docker push ghcr.io/sp1kedcherryx0/html-openshift-app:v1
+# Vor apply das eigene OpenShift-Projekt auswählen und GHCR-Pull-Secret prüfen.
+oc apply -f ./openshift
+oc get pods
+$routeHost = oc get route web-app-route -o jsonpath='{.spec.host}'
+Start-Process "https://$routeHost/"
+docker compose up -d --no-build
+Start-Process "http://localhost:8080/umgebung.html"
+Pop-Location
+~~~
+
+Die ausführliche Projekt-README enthält die schrittweise Anleitung, die erweiterte ConfigMap-Variante, fünf Experimente, Fehlerbehebung sowie die vollständige Compose/OpenShift-Vergleichstabelle und 12-Factor-Matrix.
+
+**Ergebnis (11.12.2026):** Website online erreichbar und alle praktischen Teile laut Rückmeldung abgeschlossen. Build, drei laufende Pods, Pod-Ersatz und erfolgreiche ConfigMap-Anwendung sind durch Terminalausgaben belegt; fehlende Detailausgaben werden in der Projekt-README ausdrücklich gekennzeichnet.
+
 ## Images über GHCR veröffentlichen
 
 Beispiel mit dem zuvor lokal gebauten Image mein-webserver (im persönlichen GitHub-Konto den eigenen Benutzernamen verwenden):
@@ -294,7 +326,7 @@ Für einen Push ist beim persönlichen PAT (classic) die Berechtigung write:pack
 
 ## Weitere Lernaufgaben
 
-Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, Architekturdiagramme und Fehlerbehebung.
+Die [Lerndokumentation](LERNDOKU.md) enthält auch Cloud-Service- und Deployment-Modelle, Anbietervergleich, Git, FTP/FTPS, VM- und Container-Architektur, Alpine Linux, CI/CD, Container-Orchestrierung, Deployment-Strategien, Docker Compose, Full-Stack-Orchestrierung, 12-Factor-App, OpenShift, Architekturdiagramme und Fehlerbehebung.
 
 Die CI/CD-Konfiguration wird als Denkanstoss dokumentiert und nicht als aktiver Workflow eingerichtet. Die FTP-Collage und tatsächliche Scout-Scanwerte sind nicht im Repository dokumentiert bzw. vorhanden. Die lokalen Laufzeittests und GHCR-Packages wurden nicht erneut überprüft.
 
